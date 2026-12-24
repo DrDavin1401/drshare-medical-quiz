@@ -99,7 +99,7 @@
     const amount = items === 'all' ? st.allPrice : st.subjects.filter(s => items.includes(s.id)).reduce((a, s) => a + s.price, 0);
     const t = new Date().toISOString();
     const code = 'MQ1.' + b64u(JSON.stringify({ u: ses.u, items, m: b.method || '', r: b.ref || '', n: b.note || '', t }));
-    const names = items === 'all' ? 'All subjects' : st.subjects.filter(s => items.includes(s.id)).map(s => s.name).join(', ');
+    const names = items === 'all' ? 'Premium (all quizzes and files)' : st.subjects.filter(s => items.includes(s.id)).map(s => s.name).join(', ');
     const list = json(REQ + '_' + ses.u, []); list.push({ t, items, amount }); MQ.store.set(REQ + '_' + ses.u, JSON.stringify(list.slice(-20)));
     return { ok: true, code, message: `Hello, this is ${ses.name} (${ses.u}). I paid for: ${names}.\nMethod: ${b.method || '-'}  Reference: ${b.ref || '-'}\nPayment code: ${code}` };
   }

@@ -20,7 +20,8 @@
   const firstName = n => String(n || '').trim().split(/\s+/)[0] || 'there';
   const loading = t => { view.innerHTML = `<section class="card"><p class="muted">${esc(t || 'Loading…')}</p></section>`; };
   const per = d => !d ? ' · lifetime' : (d === 365 || d === 366) ? ' per year' : (d === 30 || d === 31) ? ' per month' : ' for ' + d + ' days';
-  const priceText = s => s.open ? 'Free for everyone' : s.free ? 'Free' : (s.price ? money(s.price, S.cfg.currency) + per(s.days) : 'Premium');
+  const priceText = s => s.open ? 'Free for everyone' : s.free ? 'Free'
+    : (S.cfg.allPrice > 0 ? 'Premium · ' + money(S.cfg.allPrice, S.cfg.currency) + per(S.cfg.allDays) : (s.price ? money(s.price, S.cfg.currency) + per(s.days) : 'Premium'));
   const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   /* study files (PDF and others): cards with a cover picture */
   function fileSection(files, ctx) {
@@ -367,9 +368,9 @@
       ${accessRows ? `<div class="tablewrap"><table><thead><tr><th>Your access</th><th>Status</th></tr></thead><tbody>${accessRows}</tbody></table></div>` : ''}</section>
     <section class="card narrow" id="pay"><h2>Get access</h2>
       ${locked.length || canAll ? `
-      <p class="muted">1. Choose what you want. 2. Pay using the details below. 3. ${STATIC ? 'Create your payment code and send it to the host.' : 'Send your payment for approval.'} The host will unlock it${STATIC ? ' after checking your payment' : ''}.</p>
-      <div class="stack gap6" id="items">${canAll ? `<label class="toggle"><input type="checkbox" value="all" data-price="${c.allPrice}" ${pre === 'all' ? 'checked' : ''}> <b>All subjects and files (Premium)</b> <span class="muted">${money(c.allPrice, c.currency)}${per(c.allDays)}</span></label>` : ''}
-        ${locked.map(s => `<label class="toggle"><input type="checkbox" value="${esc(s.id)}" data-price="${s.price}" ${pre === s.id ? 'checked' : ''}> ${esc(s.name)} <span class="muted">${esc(priceText(s))}</span></label>`).join('')}</div>
+      <p class="muted">${canAll ? 'One payment unlocks everything Premium: every quiz and every study file. ' : '1. Choose what you want. '}${canAll ? '1.' : '2.'} Pay using the details below. ${canAll ? '2.' : '3.'} ${STATIC ? 'Create your payment code and send it to the host.' : 'Send your payment for approval.'} The host will unlock it${STATIC ? ' after checking your payment' : ''}.</p>
+      <div class="stack gap6" id="items">${canAll ? `<label class="toggle"><input type="checkbox" value="all" data-price="${c.allPrice}" checked disabled> <b>Premium: all quizzes and files</b> <span class="muted">${money(c.allPrice, c.currency)}${per(c.allDays)}</span></label>` : ''}
+        ${canAll ? '' : locked.map(s => `<label class="toggle"><input type="checkbox" value="${esc(s.id)}" data-price="${s.price}" ${pre === s.id ? 'checked' : ''}> ${esc(s.name)} <span class="muted">${esc(priceText(s))}</span></label>`).join('')}</div>
       <p><b>Total: <span id="total">${money(0, c.currency)}</span></b></p>
       <h3>Payment details</h3>${payBlock()}
       <form id="pf" class="stack" novalidate><div class="cols2"><div class="field"><label for="pm">How did you pay?</label><select id="pm"><option>ACLEDA</option><option>ABA</option><option>Wing</option><option>KHQR / Bakong</option><option>Bank transfer</option><option>Cash</option><option>Other</option></select></div>

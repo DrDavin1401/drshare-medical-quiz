@@ -19,7 +19,43 @@
   const pref = { get() { try { return JSON.parse(MQ.store.get('mq_prefs') || '{}'); } catch { return {}; } }, set(v) { MQ.store.set('mq_prefs', JSON.stringify(v)); } };
   const firstName = n => String(n || '').trim().split(/\s+/)[0] || 'there';
   const loading = t => { view.innerHTML = `<section class="card"><p class="muted">${esc(t || 'Loading…')}</p></section>`; };
-  const priceText = s => s.open ? 'Free for everyone' : s.free ? 'Free' : (s.price ? money(s.price, S.cfg.currency) + (s.days ? ' for ' + s.days + ' days' : ' · lifetime') : 'Premium');
+  const per = d => !d ? ' · lifetime' : (d === 365 || d === 366) ? ' per year' : (d === 30 || d === 31) ? ' per month' : ' for ' + d + ' days';
+  const priceText = s => s.open ? 'Free for everyone' : s.free ? 'Free' : (s.price ? money(s.price, S.cfg.currency) + per(s.days) : 'Premium');
+  const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  /* study files (PDF and others): cards with a cover picture */
+  function fileSection(files, ctx) {
+    if (!files || !files.length) return '';
+    const guest = ctx === 'landing' || (S.me && S.me.user.role === 'guest');
+    return `<section class="stack"><h2>Study files</h2><div class="grid files">${files.map(f => {
+      const ok = f.access === undefined ? f.level === 'open' : f.access, ext = String(f.ext || 'file').toUpperCase();
+      const tag = f.level === 'open' ? ['Free for everyone', 'good'] : f.level === 'members' ? ['Free · sign in', 'good'] : ['Premium', ''];
+      const cover = f.cover ? `<img src="${esc(MQ.imgUrl(f.cover))}" alt="" loading="lazy">` : `<div class="ph"><b>${esc(ext)}</b><span>${esc(f.title)}</span></div>`;
+      const pdf = f.ext === 'pdf';
+      const actions = ok ? `${pdf ? `<button class="btn primary" data-fopen="${esc(f.id)}" type="button">Open</button>` : ''}<button class="btn ${pdf ? '' : 'primary'}" data-fdl="${esc(f.id)}" type="button">Download</button>`
+        : guest ? '<button class="btn primary" data-fsignin type="button">Sign in to unlock</button>' : '<button class="btn primary" data-funlock type="button">Get Premium</button>';
+      return `<div class="card filecard"><div class="cover">${cover}<span class="ext">${esc(ext)}</span></div><div class="fbody">
+        <div class="head"><h3>${esc(f.title)}</h3>${ok ? '' : '<span class="badge warn">Locked</span>'}</div>${f.desc ? `<p class="muted">${esc(f.desc)}</p>` : ''}
+        <p class="mono muted">${esc(fmtSize(f.size))} · <span class="badge ${tag[1]}">${esc(tag[0])}</span></p><div class="frow">${actions}</div></div></div>`;
+    }).join('')}</div></section>`;
+  }
+  function wireFiles() {
+    const find = id => ((S.me && S.me.files) || (S.cfg && S.cfg.files) || []).find(x => x.id === id);
+    view.querySelectorAll('[data-fopen],[data-fdl]').forEach(b => b.onclick = async () => {
+      const f = find(b.dataset.fopen || b.dataset.fdl); if (!f) return;
+      const dl = b.dataset.fdl !== undefined, label = b.textContent;
+      let w = dl ? null : window.open('', '_blank'); // opened now, filled in below, so phones do not block it
+      b.disabled = true; b.textContent = 'Opening…';
+      try {
+        const url = await MQ.fileUrl(f);
+        if (w) { w.location.href = url; w = null; }
+        else { const a = document.createElement('a'); a.href = url; a.download = f.name || (f.title + '.' + f.ext); a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
+        if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+      } catch (e) { if (w) w.close(); toast(e.message || 'Could not open the file.'); }
+      b.disabled = false; b.textContent = label;
+    });
+    view.querySelectorAll('[data-fsignin]').forEach(b => b.onclick = () => { if (S.me) signOut(); else window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    view.querySelectorAll('[data-funlock]').forEach(b => b.onclick = () => { S.unlock = 'all'; location.hash = '#/account'; });
+  }
   function accessNote(s) {
     if (S.me.user.role === 'admin') return 'Admin access';
     if (s.free) return 'Free';
@@ -63,7 +99,9 @@
   /* ---------- landing: sign in, create account, request access ---------- */
   function catalogue() {
     const subs = S.cfg.subjects || [];
-    if (!subs.length) return '';
+    return (subs.length ? quizCards(subs) : '') + fileSection(S.cfg.files, 'landing');
+  }
+  function quizCards(subs) {
     return `<section class="stack"><h2>Quiz library</h2><div class="grid">${subs.map(s => `
       <div class="card subject"><div class="head"><h3>${esc(s.name)}</h3><span class="badge ${s.free ? 'good' : ''}">${esc(priceText(s))}</span></div>
       <p class="muted">${esc(s.desc)}</p><p class="mono muted">${s.qcount} questions${s.topics.length ? ' · ' + s.topics.length + ' topics' : ''}</p>
@@ -82,7 +120,7 @@
       <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>
       <div id="authBody"></div></section>
     ${catalogue()}`;
-    mountTip();
+    mountTip(); wireFiles();
     view.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderLanding(); });
     view.querySelectorAll('[data-try]').forEach(b => b.onclick = async () => { MQ.staticGuest(); S.me = await api('/me'); route(); window.scrollTo({ top: 0 }); });
     const body = document.getElementById('authBody');
@@ -154,9 +192,10 @@
           : (user.role === 'guest' ? `<div class="row"><span class="muted">${esc(priceText(s))}</span><button class="btn primary" data-signin type="button">Sign in to unlock</button></div>`
             : `<div class="row"><span class="muted">${esc(priceText(s))}</span><button class="btn primary" data-unlock="${esc(s.id)}" type="button">Get access</button></div>`)}</div>`;
     }).join('')}</div>` : '<section class="card"><p class="muted">No quizzes are published yet. Please check back soon.</p></section>'}
+    ${fileSection(S.me.files, 'library')}
     ${log.length ? `<section class="card"><h2>Recent practice</h2><div class="tablewrap"><table><thead><tr><th>When</th><th>Subject</th><th>Mode</th><th class="num">Score</th></tr></thead><tbody>${log.slice(0, 6).map(l => {
       const sub = subjects.find(s => s.id === l.sid); return `<tr><td>${esc(MQ.fmtDateTime(l.t))}</td><td>${esc(sub ? sub.name : l.sid)}</td><td>${esc(l.mode)}</td><td class="num">${l.ok} / ${l.total}</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}`;
-    mountTip();
+    mountTip(); wireFiles();
     view.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { location.hash = '#/s/' + b.dataset.open; });
     view.querySelectorAll('[data-unlock]').forEach(b => b.onclick = () => { S.unlock = b.dataset.unlock; location.hash = '#/account'; });
     view.querySelectorAll('[data-signin]').forEach(b => b.onclick = signOut);
@@ -329,7 +368,7 @@
     <section class="card narrow" id="pay"><h2>Get access</h2>
       ${locked.length || canAll ? `
       <p class="muted">1. Choose what you want. 2. Pay using the details below. 3. ${STATIC ? 'Create your payment code and send it to the host.' : 'Send your payment for approval.'} The host will unlock it${STATIC ? ' after checking your payment' : ''}.</p>
-      <div class="stack gap6" id="items">${canAll ? `<label class="toggle"><input type="checkbox" value="all" data-price="${c.allPrice}"> <b>All subjects</b> <span class="muted">${money(c.allPrice, c.currency)}${c.allDays ? ' for ' + c.allDays + ' days' : ' · lifetime'}</span></label>` : ''}
+      <div class="stack gap6" id="items">${canAll ? `<label class="toggle"><input type="checkbox" value="all" data-price="${c.allPrice}" ${pre === 'all' ? 'checked' : ''}> <b>All subjects and files (Premium)</b> <span class="muted">${money(c.allPrice, c.currency)}${per(c.allDays)}</span></label>` : ''}
         ${locked.map(s => `<label class="toggle"><input type="checkbox" value="${esc(s.id)}" data-price="${s.price}" ${pre === s.id ? 'checked' : ''}> ${esc(s.name)} <span class="muted">${esc(priceText(s))}</span></label>`).join('')}</div>
       <p><b>Total: <span id="total">${money(0, c.currency)}</span></b></p>
       <h3>Payment details</h3>${payBlock()}

@@ -24,6 +24,20 @@
   const progKey = u => 'mq_prog_' + u;
   const prog = u => json(progKey(u), { subjects: {}, log: [] });
   const access = (s, ses) => s.level === 'open' || (!!ses && !ses.guest && !!ses.keys[s.id] && (s.level === 'members' || okExp(ses.exp[s.id])));
+  const faccess = (f, ses) => f.level === 'open' || (!!ses && !ses.guest && !!ses.keys['f-' + f.id] && (f.level === 'members' || okExp(ses.exp['f-' + f.id])));
+  // Returns an address the browser can open or download. Open files are plain links; locked files are decrypted here with the person's key.
+  MQ.fileUrl = async f => {
+    if (f.level === 'open') return new URL('files/' + f.id + '.' + f.ext, location.href).href;
+    const ses = sess(); if (!ses || ses.guest) throw err('Please sign in first.', 401);
+    if (!faccess(f, ses)) throw err('This file is for Premium students. Open your Account to get Premium.', 403);
+    let r; try { r = await fetch('files/' + f.id + '.enc'); } catch { throw err('No internet connection.', 0, { offline: true }); }
+    if (!r.ok) throw err('Could not load the file. Please try again.', r.status);
+    const buf = new Uint8Array(await r.arrayBuffer());
+    try {
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, await key(b2u(ses.keys['f-' + f.id]), 'aes'), buf.slice(12));
+      return URL.createObjectURL(new Blob([plain], { type: f.mime || 'application/octet-stream' }));
+    } catch { throw err('This file was updated. Please sign out and sign in again.', 403); }
+  };
   const pubUser = ses => ({ username: ses.u, name: ses.name, role: ses.guest ? 'guest' : 'student', contact: '', access: { all: null, subjects: ses.exp || {} } });
   const summary = doc => { const out = {}; for (const [sid, s] of Object.entries(doc.subjects || {})) { const hs = Object.values(s.h || {}); out[sid] = { seen: hs.length, correct: hs.filter(h => !h[2]).length, missed: hs.filter(h => h[2]).length }; } return out; };
 
@@ -54,7 +68,8 @@
     const subjects = st.subjects.map(s => ({ ...s, published: true, access: access(s, ses) }));
     const reqs = json(REQ + '_' + ses.u, []).map(r => ({ t: r.t, items: r.items, amount: r.amount, currency: st.currency,
       status: (r.items === 'all' ? subjects.filter(s => s.level === 'paid') : subjects.filter(s => r.items.includes(s.id))).every(s => s.access) ? 'approved' : 'pending' }));
-    return { user: pubUser(ses), subjects, progress: summary(doc), log: (doc.log || []).slice(0, 15), payments: reqs };
+    const files = (st.files || []).map(f => ({ ...f, access: faccess(f, ses) }));
+    return { user: pubUser(ses), subjects, files, progress: summary(doc), log: (doc.log || []).slice(0, 15), payments: reqs };
   }
   async function subject(id) {
     const ses = sess(); if (!ses) throw err('Please sign in.', 401);

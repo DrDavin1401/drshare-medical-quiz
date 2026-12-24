@@ -1,5 +1,5 @@
 // Offline shell for the phone app. Quiz questions are cached by the app itself after sign-in.
-const VERSION = 'mq-my1g3tqd';
+const VERSION = 'mq-my1hjr6j';
 const SCOPE = self.registration.scope;
 const u = p => new URL(p, SCOPE).href;
 const SHELL = ['', 'index.html', 'config.js', 'css/app.css', 'js/common.js', 'js/static-api.js', 'js/student.js', 'fonts/KhAngTheara.ttf',
@@ -21,6 +21,7 @@ self.addEventListener('fetch', e => {
   const isFont = /(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
   if (!sameOrigin && !isFont) return;
   if (sameOrigin && url.pathname.includes('/api/')) return; // dynamic mode: straight to the network
+  if (sameOrigin && /\/files\/[^/]+$/.test(url.pathname)) return; // study files (can be large): never stored in the phone cache
   // fonts and pictures never change: cache first
   if (isFont || /\.(ttf|woff2?|png|jpe?g|webp|gif|svg)$/.test(url.pathname)) { e.respondWith(caches.match(req).then(r => r || fetch(req).then(res => put(req, res)))); return; }
   // pages, scripts, styles and data: network first so updates arrive, saved copy when offline

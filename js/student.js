@@ -266,13 +266,14 @@
   function startQuiz(list) {
     if (S.quiz && S.quiz.timer) clearInterval(S.quiz.timer);
     const z = S.quiz = { mode: S.pick.mode, i: 0, items: list.map(q => ({ id: q.id, order: (S.pick.shuffle && !q.keepOrder) ? shuffle(q.options.map((_, i) => i)) : q.options.map((_, i) => i), pick: [], done: false, ok: null })) };
-    if (z.mode === 'exam') { z.minutes = z.items.length; z.endsAt = Date.now() + z.minutes * 60000; z.timer = setInterval(() => tickClock(z), 500); }
+    if (z.mode === 'exam') { z.minutes = z.items.length; z.startedAt = Date.now(); z.endsAt = z.startedAt + z.minutes * 60000; z.timer = setInterval(() => tickClock(z), 500); }
     S.screen = 'quiz'; renderQuiz(); window.scrollTo({ top: 0 });
   }
   const isRight = (q, pick) => !pick.length ? false : q.type === 'multi' ? pick.length === q.answer.length && pick.every(p => q.answer.includes(p)) : pick.length === 1 && q.answer.includes(pick[0]);
   function renderQuiz() {
-    const z = S.quiz, it = z.items[z.i], q = Q(it.id), total = z.items.length, reveal = z.mode === 'practice' && it.done;
-    const answered = z.items.filter(x => x.done).length, right = z.items.filter(x => x.ok).length, multi = q.type === 'multi';
+    const z = S.quiz, it = z.items[z.i], q = Q(it.id), total = z.items.length, exam = z.mode === 'exam', reveal = !exam && it.done;
+    const answered = exam ? z.items.filter(x => x.pick.length).length : z.items.filter(x => x.done).length, right = z.items.filter(x => x.ok).length, multi = q.type === 'multi';
+    const flagged = z.items.filter(x => x.flag).length, unanswered = total - answered;
     const opts = it.order.map((oi, pos) => {
       const sel = it.pick.includes(oi), corr = q.answer.includes(oi); let cls = '', mark = '';
       if (reveal) { if (corr) { cls = 'good'; mark = sel ? 'Your answer ✓' : (q.type === 'any' ? 'Also accepted' : 'Correct answer'); } else if (sel) { cls = 'bad'; mark = 'Your answer ✗'; } }
@@ -283,36 +284,54 @@
       ${q.explain ? `<p>${esc(q.explain)}</p>` : ''}${q.note ? `<p class="note">${esc(q.note)} The answer shown here was corrected.</p>` : ''}${q.flag === 'added' ? '<p class="note">Added answer: the original source had no marked answer for this question.</p>' : ''}</div>` : '';
     let primary;
     if (z.mode === 'practice') primary = it.done ? `<button class="btn primary" id="next" type="button">${z.i + 1 < total ? 'Next question' : 'See results'}</button>` : (multi ? `<button class="btn primary" id="check" type="button" ${it.pick.length ? '' : 'disabled'}>Check answer</button>` : '');
-    else primary = `<button class="btn primary" id="next" type="button" ${it.pick.length ? '' : 'disabled'}>${z.i + 1 < total ? 'Next question' : 'Finish exam'}</button>`;
-    view.innerHTML = `<section class="card narrow" aria-label="Question">
+    else primary = `<button class="btn primary" id="next" type="button">${z.i + 1 < total ? 'Next question' : 'Submit exam'}</button>`;
+    /* exam extras: flag / clear tools, a question map to jump anywhere, and a confirm step before submitting */
+    const tools = exam ? `<div class="xtools"><button class="btn ghost sm flagbtn" id="flag" type="button" aria-pressed="${!!it.flag}">⚑ ${it.flag ? 'Flagged for review' : 'Flag for review'}</button>${it.pick.length ? '<button class="btn ghost sm" id="clr" type="button">Clear answer</button>' : ''}</div>` : '';
+    const confirmBar = exam && z.confirming ? `<section class="card narrow confirm" role="alertdialog" aria-label="Submit exam"><h2>Submit your exam?</h2>
+      <p>${unanswered ? `<b>${unanswered} unanswered</b> question${unanswered === 1 ? '' : 's'} will count as wrong. ` : 'You answered every question. '}${flagged ? `You flagged <b>${flagged}</b> for review. ` : ''}After you submit, you cannot change your answers.</p>
+      <div class="actions"><button class="btn" id="keep" type="button">Keep working</button><button class="btn primary" id="submit" type="button">Submit exam</button></div></section>` : '';
+    const mapCard = exam ? `<section class="card narrow qmap" aria-label="Question map"><div class="row"><h2>Question map</h2><span class="muted mono">${answered} / ${total} answered${flagged ? ' · ' + flagged + ' flagged' : ''}</span></div>
+      <div class="grid-q" role="group" aria-label="Jump to a question">${z.items.map((x, n) => `<button type="button" class="qn${n === z.i ? ' cur' : ''}${x.pick.length ? ' ans' : ''}${x.flag ? ' flg' : ''}" data-go="${n}" aria-label="Question ${n + 1}${x.pick.length ? ', answered' : ', not answered'}${x.flag ? ', flagged' : ''}" ${n === z.i ? 'aria-current="true"' : ''}>${n + 1}</button>`).join('')}</div>
+      <div class="legend muted"><span><i class="qn ans"></i> answered</span><span><i class="qn"></i> not answered</span><span><i class="qn flg"></i> flagged</span></div>
+      <div class="actions"><span class="muted" style="font-size:12.5px">You can go back and change any answer until you submit.</span><button class="btn primary" id="finishx" type="button">Submit exam</button></div></section>` : '';
+    view.innerHTML = `${confirmBar}<section class="card narrow" aria-label="Question">
       <div class="qtop"><div class="row"><span class="label">Question ${z.i + 1} of ${total}</span>${z.mode === 'practice' ? `<span class="muted mono">${right} / ${answered} correct</span>` : `<span class="clock" role="timer" aria-label="Time left"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${clockText(z.endsAt - Date.now())}</b></span>`}</div>
-        <div class="bar"><i style="width:${100 * (z.i + (it.done ? 1 : 0)) / total}%"></i></div>
+        <div class="bar"><i style="width:${100 * (exam ? answered : z.i + (it.done ? 1 : 0)) / total}%"></i></div>
         <div class="meta">${q.code ? `<span class="tag">${esc(q.code)}</span>` : ''}<span>${esc(topicOf(q))}</span>${q.page ? `<span class="mono">Ref p. ${esc(q.page)}</span>` : ''}${q.khmer ? '<span class="badge warn">Translated from Khmer</span>' : ''}${multi ? '<span class="badge warn">Select all that apply</span>' : ''}</div></div>
       <p class="stem">${esc(q.stem)}</p>
       ${q.img && q.img.length ? `<div class="figs">${q.img.map(s => `<button type="button" data-zoom="${esc(MQ.imgUrl(s))}" aria-label="Enlarge image"><img src="${esc(MQ.imgUrl(s))}" alt="Image for question ${z.i + 1}" loading="lazy"></button>`).join('')}</div>` : ''}
-      <div class="opts" role="group" aria-label="Answers">${opts}</div>${fb}
-      <div class="actions"><button class="btn ghost" id="quit" type="button">End quiz</button><span class="muted" style="font-size:12.5px">Keys: ${LET.slice(0, q.options.length).split('').join(' ')} · Enter</span>${primary}</div></section>`;
+      <div class="opts" role="group" aria-label="Answers">${opts}</div>${fb}${tools}
+      <div class="actions">${exam ? `<button class="btn" id="prev" type="button" ${z.i ? '' : 'disabled'}>← Previous</button>` : '<button class="btn ghost" id="quit" type="button">End quiz</button>'}<span class="muted" style="font-size:12.5px">Keys: ${LET.slice(0, q.options.length).split('').join(' ')} · ${exam ? '← →' : 'Enter'}</span>${primary}</div></section>${mapCard}`;
     view.querySelectorAll('.opt').forEach(b => b.onclick = () => choose(+b.dataset.oi));
+    if (exam) {
+      const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+      on('prev', () => goTo(z.i - 1)); on('flag', () => { it.flag = !it.flag; renderQuiz(); }); on('clr', () => { it.pick = []; renderQuiz(); });
+      on('finishx', () => { z.confirming = true; renderQuiz(); window.scrollTo({ top: 0 }); }); on('keep', () => { z.confirming = false; renderQuiz(); }); on('submit', () => finish(false));
+      view.querySelectorAll('[data-go]').forEach(b => b.onclick = () => goTo(+b.dataset.go));
+    }
     view.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { const d = document.getElementById('zoom'); document.getElementById('zoomImg').src = b.dataset.zoom; try { d.showModal(); } catch { d.setAttribute('open', ''); } });
     const nx = document.getElementById('next'); if (nx) nx.onclick = next; const ck = document.getElementById('check'); if (ck) ck.onclick = check;
-    document.getElementById('quit').onclick = () => finish(true);
+    const qt = document.getElementById('quit'); if (qt) qt.onclick = () => finish(true);
   }
+  function goTo(n) { const z = S.quiz; if (!z || n < 0 || n >= z.items.length) return; z.i = n; z.confirming = false; renderQuiz(); window.scrollTo({ top: 0 }); }
   function choose(oi) {
     const z = S.quiz, it = z.items[z.i], q = Q(it.id); if (z.mode === 'practice' && it.done) return;
+    if (z.confirming) return;
     if (q.type === 'multi') it.pick = it.pick.includes(oi) ? it.pick.filter(x => x !== oi) : [...it.pick, oi]; else it.pick = [oi];
     if (z.mode === 'practice' && q.type !== 'multi') { check(); return; } renderQuiz();
   }
   function check() { const z = S.quiz, it = z.items[z.i], q = Q(it.id); if (!it.pick.length || it.done) return; it.done = true; it.ok = isRight(q, it.pick); renderQuiz(); }
   function next() {
-    const z = S.quiz, it = z.items[z.i], q = Q(it.id);
-    if (z.mode === 'exam') { if (!it.pick.length) return; if (!it.done) { it.done = true; it.ok = isRight(q, it.pick); } }
+    const z = S.quiz;
+    if (z.mode === 'exam') { if (z.i + 1 < z.items.length) goTo(z.i + 1); else { z.confirming = true; renderQuiz(); window.scrollTo({ top: 0 }); } return; } // exam: moving on never marks; the last question opens the submit step
     if (z.i + 1 < z.items.length) { z.i++; renderQuiz(); window.scrollTo({ top: 0 }); } else finish(false);
   }
   function finish(early) {
     const z = S.quiz; if (z.timer) clearInterval(z.timer);
-    if (early && z.mode === 'exam') z.items.forEach(it => { if (it.pick.length && !it.done) { it.done = true; it.ok = isRight(Q(it.id), it.pick); } });
+    z.finishedAt = Date.now();
+    if (z.mode === 'exam') z.items.forEach(it => { it.done = true; it.ok = isRight(Q(it.id), it.pick); }); // like a real exam: everything is marked at the end, unanswered counts as wrong
     S.screen = 'results'; z.finished = true; renderResults(); window.scrollTo({ top: 0 });
-    const results = z.items.filter(x => x.done).map(x => ({ id: x.id, ok: !!x.ok }));
+    const results = z.items.filter(x => x.done && (z.mode !== 'exam' || x.pick.length)).map(x => ({ id: x.id, ok: !!x.ok })); // unanswered exam questions are not saved as "seen"
     if (results.length) { // keep the local history current, then save online
       for (const r of results) { const h = S.subj.history[r.id] || [0, 0, 0]; h[0]++; if (r.ok) { h[1]++; h[2] = 0; } else h[2] = 1; S.subj.history[r.id] = h; }
       saveProgress({ sid: S.subj.subject.id, mode: z.mode, results });
@@ -333,14 +352,15 @@
     const list = (S.showMissed ? wrong : done).map(it => {
       const q = Q(it.id), L = oi => LET[it.order.indexOf(oi)];
       return `<details><summary><span class="ic ${it.ok ? 'ok' : 'no'}">${it.ok ? '✓' : '✗'}</span><span class="sum">${esc(q.stem)}</span></summary><div class="body">
-        <p class="yours ${it.ok ? '' : 'no'}">Your answer: <b>${it.pick.map(oi => L(oi) + '. ' + esc(q.options[oi])).join(' · ')}</b></p>
+        <p class="yours ${it.ok ? '' : 'no'}">Your answer: <b>${it.pick.length ? it.pick.map(oi => L(oi) + '. ' + esc(q.options[oi])).join(' · ') : 'Not answered'}</b>${it.flag ? ' <span class="badge warn">Flagged</span>' : ''}</p>
         ${it.ok ? '' : `<p class="ans">${q.type === 'any' ? 'Accepted' : 'Correct'}: <b>${q.answer.map(oi => L(oi) + '. ' + esc(q.options[oi])).join(' · ')}</b></p>`}
         ${q.explain ? `<p class="muted">${esc(q.explain)}</p>` : ''}${q.note ? `<p class="note">${esc(q.note)}</p>` : ''}</div></details>`;
     }).join('');
     view.innerHTML = `<section class="card narrow"><span class="label">${z.mode === 'exam' ? 'Exam' : 'Practice'} results · ${esc(S.subj.subject.name)}</span>
       <div class="score"><b>${right} / ${done.length}</b><span>${pct}%</span></div>
       ${z.timeUp ? `<p class="timeup"><b>Time is up.</b> Your ${z.minutes} minute${z.minutes === 1 ? '' : 's'} (1 minute per question) ended, so the exam was closed and marked.</p>` : ''}
-      ${done.length < z.items.length ? `<p class="muted">You answered ${done.length} of ${z.items.length} questions.</p>` : ''}
+      ${z.mode === 'exam' ? `<p class="muted">You answered ${done.filter(x => x.pick.length).length} of ${z.items.length} questions${done.some(x => !x.pick.length) ? '; unanswered questions count as wrong' : ''}. Time used: <b class="mono">${clockText(Math.min(z.finishedAt, z.endsAt) - z.startedAt)}</b> of <span class="mono">${clockText(z.minutes * 60000)}</span>.</p>`
+        : done.length < z.items.length ? `<p class="muted">You answered ${done.length} of ${z.items.length} questions.</p>` : ''}
       <div class="mods">${Object.entries(by).map(([t, v]) => `<div class="mrow"><span>${esc(t)}</span><span class="val">${v[0]} / ${v[1]}</span><div class="bar"><i style="width:${100 * v[0] / v[1]}%"></i></div></div>`).join('')}</div>
       <div class="actions"><button class="btn" id="toSetup" type="button">Change settings</button><span style="display:flex;gap:10px;flex-wrap:wrap">
         ${wrong.length ? `<button class="btn" id="retry" type="button">Retry the ${wrong.length} I missed</button>` : ''}<button class="btn primary" id="again" type="button">New random quiz</button></span></div></section>
@@ -354,8 +374,10 @@
     if (S.screen !== 'quiz' || !S.quiz || S.quiz.finished || e.ctrlKey || e.metaKey || e.altKey) return;
     if (document.getElementById('zoom').open || /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) return;
     const z = S.quiz, it = z.items[z.i], k = e.key.toUpperCase(); let pos = LET.indexOf(k); if (pos < 0 && /^[1-9]$/.test(k)) pos = +k - 1;
+    if (z.confirming) return; // the submit step is answered with its buttons
+    if (z.mode === 'exam' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); if (e.key === 'ArrowLeft') goTo(z.i - 1); else if (z.i + 1 < z.items.length) goTo(z.i + 1); return; }
     if (pos >= 0 && pos < it.order.length && k.length === 1) { e.preventDefault(); choose(it.order[pos]); return; }
-    if (e.key === 'Enter') { if (e.target && e.target.tagName === 'BUTTON' && e.target.id) return; e.preventDefault(); if (z.mode === 'practice' && !it.done) check(); else next(); }
+    if (e.key === 'Enter') { if (e.target && e.target.tagName === 'BUTTON' && e.target.id) return; e.preventDefault(); if (z.mode === 'practice' && !it.done) check(); else if (z.mode === 'exam' && z.i + 1 >= z.items.length) return; else next(); }
   });
   document.getElementById('zoomClose').onclick = () => document.getElementById('zoom').close();
 

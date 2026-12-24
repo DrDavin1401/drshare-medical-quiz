@@ -170,3 +170,17 @@ dialog .dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wra
 /* welcome wish on the home screens (Khmer, Kh Ang Theara) */
 .hero .wish { font-size: 22px; line-height: 1.7; font-weight: 600; color: var(--primary); margin-top: 10px; }
 @media (max-width: 640px) { .hero .wish { font-size: 20px; } }
+
+/* real-exam tools: flag, question map, submit confirm */
+.xtools { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.flagbtn[aria-pressed="true"] { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.grid-q { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 6px; max-height: 232px; overflow: auto; padding: 2px; }
+.qn { height: 38px; border-radius: 9px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; padding: 0; }
+.grid-q .qn { cursor: pointer; } .grid-q .qn:hover { border-color: var(--accent); }
+.qn.ans { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.qn.flg { box-shadow: inset 0 0 0 2px var(--warn); }
+.qn.cur { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; margin-top: 10px; } .legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i.qn { display: inline-block; width: 16px; height: 16px; border-radius: 5px; border-width: 1.5px; }
+.card.confirm { border-color: var(--warn); background: var(--warn-bg); margin-bottom: 14px; } .card.confirm h2 { margin: 0 0 6px; } .card.confirm p { margin: 0 0 12px; }
+.qmap { margin-top: 14px; } .qmap .row { margin-bottom: 10px; } .qmap h2 { margin: 0; font-size: 16px; }

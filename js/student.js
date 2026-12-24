@@ -97,6 +97,78 @@
   const mountTip = () => { view.insertBefore(box, view.children[1] || null); };
   if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
+  /* ---------- specialty wheel (កង់វិល): the 22 specialties of the specialist-doctor selection; a spin picks one, then the student practises its closest questions ---------- */
+  // [Khmer name, French name, short label on the wheel, closest questions: [quiz id, [topics]] or null]
+  const SPEC = [
+    ['កាយវិភាគ និងកោសិកាពោគវិទ្យា', 'Anatomopathologie', 'Anatomopath.', null],
+    ['ប្រពោធនកម្ម ដាក់ថ្នាំសណ្តំ និង សង្គ្រោះបន្ទាន់', "Anesthésie Réanimation et Médecine d'Urgence", 'Anesthésie-Urgence', ['y2017', ['Emergency']]],
+    ['ជំងឺមហារីក', 'Oncologie', 'Oncologie', ['y2017', ['Hematology & Oncology']]],
+    ['បេះដូងវិទ្យា', 'Cardiologie', 'Cardiologie', ['y2017', ['Cardiology']]],
+    ['សល្យសាស្ត្រជំងឺឆ្អឹង និងបាក់បែក', 'Chirurgie Orthopédique et Traumatologique', 'Ortho-Trauma', ['des-examination-uhs', ['Surgery']]],
+    ['សល្យសាស្ត្រកុមារ', 'Chirurgie pédiatrique', 'Chir. pédiatrique', ['des-examination-uhs', ['Surgery', 'Pediatrics']]],
+    ['សល្យសាស្ត្រទូទៅ និងប្រព័ន្ធរំលាយអាហារ', 'Chirurgie Générale et digestive', 'Chir. générale', ['des-examination-uhs', ['Surgery']]],
+    ['សោភ័ណសល្យសាស្ត្រ', 'Chirurgie Plastique et Reconstructive', 'Chir. plastique', ['des-examination-uhs', ['Surgery']]],
+    ['ជំងឺសើស្បែក', 'Dermatologie', 'Dermatologie', ['y2017', ['Dermatology']]],
+    ['ជំងឺទឹកនោមផ្អែម និងជំងឺក្រពេញ', 'Diabétologie-Endocrinologie et Maladies Métaboliques', 'Endocrinologie', ['y2017', ['Endocrinology']]],
+    ['ជំងឺថ្លើម ក្រពះ ពោះវៀន', 'Hépato-Gastro-Entérologie', 'Hépato-Gastro', ['y2017', ['GIT']]],
+    ['សម្ភព និង រោគស្ត្រី', 'Gynécologie-obstétrique', 'Gynéco-Obstét.', ['des-examination-uhs', ['Gynecology']]],
+    ['វិទ្យុសាស្ត្រ និង រូបភាពវេជ្ជសាស្ត្រ', 'Radiologie et Imagerie Médicale', 'Radiologie', null],
+    ['វេជ្ជសាស្ត្រទូទៅ', 'Médecine interne', 'Méd. interne', ['des-examination-uhs', ['Internal Medicine']]],
+    ['ប្រព័ន្ធប្រសាទ', 'Neurologie', 'Neurologie', ['y2017', ['Neurology']]],
+    ['សល្យសាស្ត្រប្រព័ន្ធប្រសាទ', 'Neuro-Chirurgie', 'Neurochirurgie', ['y2017', ['Neurology']]],
+    ['ចក្ខុរោគ', 'Ophtalmologie', 'Ophtalmologie', ['y2017', ['Ophthalmology']]],
+    ['ត្រចៀក ច្រមុះ បំពង់ក', 'ORL', 'ORL', ['y2017', ['ENT']]],
+    ['វិជ្ជារោគកុមារ', 'Pédiatrie', 'Pédiatrie', ['des-examination-uhs', ['Pediatrics']]],
+    ['ជំងឺសួត', 'Pneumologie', 'Pneumologie', ['y2017', ['Pneumology']]],
+    ['វិកលវិទ្យា', 'Psychiatrie', 'Psychiatrie', ['y2017', ['Psychiatry']]],
+    ['សល្យសាស្ត្រប្រព័ន្ធទឹកម៉ូត្រ', 'Chirurgie Urologique', 'Urologie', ['des-examination-uhs', ['Surgery']]]
+  ];
+  const WCOL = ['#2a7de1', '#0e8fa8', '#6a5be0', '#1d6fdc', '#0b6aa8', '#4a64d8'];
+  const QUIZ_LABEL = { 'y2017': '2017 Questions', 'des-examination-uhs': 'DES quiz' };
+  function wheelSvg() {
+    const n = SPEC.length, a = 360 / n, R = 190, rad = d => d * Math.PI / 180, pt = d => [(200 + R * Math.sin(rad(d))).toFixed(2), (200 - R * Math.cos(rad(d))).toFixed(2)];
+    const [x1, y1] = pt(-a / 2), [x2, y2] = pt(a / 2), slice = `M200 200L${x1} ${y1}A${R} ${R} 0 0 1 ${x2} ${y2}Z`, tx = 200 + R - 12;
+    return `<svg class="wheel" viewBox="0 0 400 400" role="img" aria-label="Wheel of ${n} specialties"><circle cx="200" cy="200" r="197" fill="#0b2a63"/>${SPEC.map((s, i) =>
+      `<g data-slice="${i}" transform="rotate(${(i * a).toFixed(3)} 200 200)"><path d="${slice}" fill="${WCOL[i % WCOL.length]}" stroke="#fff" stroke-width="1.4"/><text x="${tx}" y="200" transform="rotate(-90 200 200)" dominant-baseline="central" font-size="11">${esc(s[2])}</text></g>`).join('')}</svg>`;
+  }
+  function wheelSection() {
+    return `<section class="card wheelcard" aria-label="Specialty wheel"><div class="wheelhead"><h2><span class="kh" lang="km">កង់វិល</span> <span class="muted">· Specialty wheel</span></h2>
+      <p class="muted">Spin the wheel to pick one of the ${SPEC.length} specialties, then practise its questions.</p></div>
+      <div class="wheelgrid"><div class="wheelwrap"><div class="wpointer" aria-hidden="true"></div>${wheelSvg()}<button class="whub" id="spin" type="button" aria-label="Spin the wheel">SPIN</button></div>
+      <div class="wres" id="wres" aria-live="polite"></div></div></section>`;
+  }
+  function wireWheel() {
+    const svg = view.querySelector('.wheel'), res = document.getElementById('wres'), hub = document.getElementById('spin'); if (!svg || !res || !hub) return;
+    const n = SPEC.length, a = 360 / n, W = S.wheel || (S.wheel = { rot: 0, idx: -1, until: 0 });
+    const mark = i => { svg.querySelectorAll('.win').forEach(g => g.classList.remove('win')); const g = svg.querySelector(`[data-slice="${i}"]`); if (g) g.classList.add('win'); };
+    const hint = () => { res.innerHTML = '<p class="muted">Press <b>SPIN</b> and see which specialty you get.</p>'; };
+    function show(i) {
+      const sp = SPEC[i], m = sp[3], list = S.me ? S.me.subjects : (S.cfg.subjects || []), sub = m && list.find(x => x.id === m[0]);
+      const guest = !S.me || S.me.user.role === 'guest', ok = sub && S.me && sub.access;
+      const close = sub ? `<p class="muted">Closest questions: ${esc(m[1].join(' + '))} · ${esc(QUIZ_LABEL[sub.id] || sub.name)}</p>` : '';
+      const act = !sub ? '<p class="muted">No questions for this specialty yet.</p>'
+        : ok ? '<button class="btn primary" data-wprac type="button">Practise this specialty</button>'
+        : guest ? '<button class="btn primary" data-wsign type="button">Sign in to practise</button>' : '<button class="btn primary" data-wunlock type="button">Get access</button>';
+      res.innerHTML = `<span class="label">Your specialty</span><h3 class="kh" lang="km">${esc(sp[0])}</h3><p class="wfr">${esc(sp[1])}</p>${close}<div class="row" style="justify-content:flex-start;gap:10px">${act}<button class="btn" data-wagain type="button">Spin again</button></div>`;
+      const go = res.querySelector('[data-wprac]'); if (go) go.onclick = () => { S.preTopics = m[1]; location.hash = '#/s/' + sub.id; };
+      const si = res.querySelector('[data-wsign]'); if (si) si.onclick = () => { if (S.me) signOut(); else window.scrollTo({ top: 0, behavior: 'smooth' }); };
+      const un = res.querySelector('[data-wunlock]'); if (un) un.onclick = () => { S.unlock = m[0]; location.hash = '#/account'; };
+      res.querySelector('[data-wagain]').onclick = spin;
+    }
+    function spin() {
+      if (Date.now() < W.until) return;
+      const i = crypto.getRandomValues(new Uint32Array(1))[0] % n, quick = matchMedia('(prefers-reduced-motion: reduce)').matches, dur = quick ? 900 : 5200;
+      const cur = ((W.rot % 360) + 360) % 360, delta = (((-i * a - cur) % 360) + 360) % 360, jitter = (Math.random() - 0.5) * a * 0.7;
+      W.rot += (quick ? 360 : 360 * (5 + Math.floor(Math.random() * 3))) + delta + jitter; W.idx = i; W.until = Date.now() + dur + 150;
+      svg.querySelectorAll('.win').forEach(g => g.classList.remove('win')); res.innerHTML = '<p class="muted">Spinning…</p>'; hub.disabled = true;
+      svg.style.transition = `transform ${dur}ms cubic-bezier(.12,.62,.1,1)`; svg.style.transform = `rotate(${W.rot}deg)`;
+      setTimeout(() => { if (!document.body.contains(svg)) return; hub.disabled = false; mark(i); show(i); }, dur + 100);
+    }
+    svg.style.transition = 'none'; svg.style.transform = `rotate(${W.rot}deg)`;
+    if (W.idx >= 0 && Date.now() >= W.until) { mark(W.idx); show(W.idx); } else if (W.idx >= 0) { W.until = 0; mark(W.idx); show(W.idx); } else hint();
+    hub.onclick = spin;
+  }
+
   /* ---------- landing: sign in, create account, request access ---------- */
   function catalogue() {
     const subs = S.cfg.subjects || [];
@@ -121,8 +193,9 @@
     <section class="card narrow" style="max-width:520px" aria-label="Account">
       <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>
       <div id="authBody"></div></section>
+    ${wheelSection()}
     ${catalogue()}`;
-    mountTip(); wireFiles();
+    mountTip(); wireFiles(); wireWheel();
     view.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderLanding(); });
     view.querySelectorAll('[data-try]').forEach(b => b.onclick = async () => { MQ.staticGuest(); S.me = await api('/me'); route(); window.scrollTo({ top: 0 }); });
     const body = document.getElementById('authBody');
@@ -185,6 +258,7 @@
     const { user, subjects, progress, log } = S.me;
     view.innerHTML = `
     <section class="hero"><span class="label">Library</span><h1>Hello, ${esc(firstName(user.name))}</h1><p class="sub${S.cfg.welcome ? ' wish' : ''}">${esc(S.cfg.welcome || S.cfg.tagline)}</p></section>
+    ${wheelSection()}
     ${subjects.length ? `<div class="grid">${subjects.map(s => {
       const p = progress[s.id] || { seen: 0, correct: 0, missed: 0 }, pct = s.qcount ? Math.round(100 * p.seen / s.qcount) : 0, note = accessNote(s);
       return `<div class="card subject${s.cover ? ' hascover' : ''}">${quizCover(s)}<div class="head"><h3>${esc(s.name)}</h3>${s.access ? `<span class="badge ${s.free ? 'good' : ''}">${esc(note || 'Open')}</span>` : '<span class="badge warn">Locked</span>'}</div>
@@ -197,7 +271,7 @@
     ${fileSection(S.me.files, 'library')}
     ${log.length ? `<section class="card"><h2>Recent practice</h2><div class="tablewrap"><table><thead><tr><th>When</th><th>Subject</th><th>Mode</th><th class="num">Score</th></tr></thead><tbody>${log.slice(0, 6).map(l => {
       const sub = subjects.find(s => s.id === l.sid); return `<tr><td>${esc(MQ.fmtDateTime(l.t))}</td><td>${esc(sub ? sub.name : l.sid)}</td><td>${esc(l.mode)}</td><td class="num">${l.ok} / ${l.total}</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}`;
-    mountTip(); wireFiles();
+    mountTip(); wireFiles(); wireWheel();
     view.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { location.hash = '#/s/' + b.dataset.open; });
     view.querySelectorAll('[data-unlock]').forEach(b => b.onclick = () => { S.unlock = b.dataset.unlock; location.hash = '#/account'; });
     view.querySelectorAll('[data-signin]').forEach(b => b.onclick = signOut);
@@ -215,7 +289,9 @@
       if (e.offline && cached) { S.subj = cached; toast('Offline: using the saved copy'); }
       else { toast(e.message); location.hash = '#/'; return; }
     }
-    const pr = pref.get(); S.pick = { topics: null, count: pr.count ?? 20, mode: pr.mode || 'practice', source: 'all', shuffle: pr.shuffle ?? true, time: [30, 60, 90].includes(pr.time) ? pr.time : 0,
+    const pre = S.preTopics; S.preTopics = null; // topics chosen on the specialty wheel
+    const have = new Set((S.subj.questions || []).map(q => q.topic || 'General')), preSet = pre && pre.filter(t => have.has(t)).length ? new Set(pre.filter(t => have.has(t))) : null;
+    const pr = pref.get(); S.pick = { topics: preSet, count: pr.count ?? 20, mode: pr.mode || 'practice', source: 'all', shuffle: pr.shuffle ?? true, time: [30, 60, 90].includes(pr.time) ? pr.time : 0,
       qtime: pr.qtime === 0 ? 0 : (Number.isFinite(pr.qtime) && pr.qtime >= 10 && pr.qtime <= 600 ? Math.round(pr.qtime) : 60), qcustom: !!pr.qcustom && pr.qtime >= 10 }; // seconds for each question (default 1 minute, 0 = no timer)
     renderSetup();
   }

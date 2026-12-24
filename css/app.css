@@ -255,3 +255,15 @@ dialog .dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wra
 @media (max-width: 720px) { .wopt { gap: 8px; } .wopt .wnum { width: 23px; height: 23px; font-size: 11.5px; line-height: 23px; } }
 .wheel g.win path { filter: brightness(1.1) saturate(1.12); }
 .wheel g.win text { fill: #fff; paint-order: stroke; stroke: rgba(0, 0, 0, .4); stroke-width: 2.2px; stroke-linejoin: round; }
+
+/* real exam banner: 100 random questions, 100 minutes, 1 minute each */
+.realcard { background: linear-gradient(135deg, #1f72e4, #0c3a86); color: #fff; border: 0; display: grid; grid-template-columns: 1fr auto; gap: 14px 28px; align-items: center; position: relative; overflow: hidden; }
+.realcard::after { content: ""; position: absolute; right: -60px; top: -90px; width: 260px; height: 260px; border-radius: 50%; background: rgba(255, 255, 255, .08); pointer-events: none; }
+.realcard h2 { margin: 2px 0 6px; color: #fff; font-size: 26px; }
+.realcard .label { color: #ffd36b; } .realcard p { color: rgba(255, 255, 255, .9); }
+.realcard .rfacts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.realcard .rfacts div { background: rgba(255, 255, 255, .16); border-radius: 12px; padding: 8px 16px; display: flex; flex-direction: column; align-items: center; min-width: 96px; }
+.realcard .rfacts b { font-family: var(--font-display); font-size: 28px; line-height: 1.1; } .realcard .rfacts span { font-size: 12.5px; opacity: .92; text-align: center; }
+.realcard .btn.primary { background: #fff; border-color: #fff; color: #0c3a86; font-weight: 700; position: relative; z-index: 1; }
+.realcard .btn.primary:hover:not(:disabled) { background: #ffe9a8; color: #0c3a86; }
+@media (max-width: 720px) { .realcard { grid-template-columns: 1fr; } .realcard h2 { font-size: 22px; } .realcard .btn { width: 100%; } }

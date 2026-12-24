@@ -177,6 +177,27 @@
     pickBtns.forEach(b => b.onclick = () => spin(+b.dataset.pick));
   }
 
+  /* ---------- real exam: 100 random questions from the whole DES quiz, 100 minutes in all, 1 minute for each question ---------- */
+  const REAL = { id: 'des-examination-uhs', n: 100 };
+  function realBanner() {
+    const list = S.me ? S.me.subjects : (S.cfg.subjects || []), sub = list.find(x => x.id === REAL.id);
+    if (!sub || sub.qcount < REAL.n) return '';
+    const guest = !S.me || S.me.user.role === 'guest', ok = S.me && sub.access;
+    const btn = ok ? '<button class="btn primary big" data-real type="button">Start the real exam</button>' : guest ? '<button class="btn primary big" data-realsign type="button">Sign in to take the exam</button>' : '<button class="btn primary big" data-realunlock type="button">Get access</button>';
+    return `<section class="card realcard" aria-label="Real exam"><div><span class="label">Like the real exam</span><h2>Real exam · ${REAL.n} random questions</h2>
+      <p>Drawn from all ${sub.qcount.toLocaleString('en-US')} DES questions mixed together. Answers and your score come at the end.</p>
+      <div class="rfacts"><div><b>${REAL.n}</b><span>questions</span></div><div><b>${REAL.n}</b><span>minutes</span></div><div><b>1</b><span>minute for each question</span></div></div></div>${btn}</section>`;
+  }
+  function wireReal() {
+    view.querySelectorAll('[data-real]').forEach(b => b.onclick = () => { S.real = true; location.hash = '#/s/' + REAL.id; });
+    view.querySelectorAll('[data-realsign]').forEach(b => b.onclick = () => { if (S.me) signOut(); else window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    view.querySelectorAll('[data-realunlock]').forEach(b => b.onclick = () => { S.unlock = REAL.id; location.hash = '#/account'; });
+  }
+  function startReal() { // fixed settings, not the student's saved ones: all topics mixed, exam mode, 100 questions, 100 minutes, 1 minute each
+    S.pick = { topics: new Set(S.subj.questions.map(topicOf)), count: REAL.n, mode: 'exam', source: 'all', shuffle: true, time: 0, qtime: 60, qcustom: false };
+    S.realRun = true; showRules(shuffle(pool()).slice(0, REAL.n));
+  }
+
   /* ---------- landing: sign in, create account, request access ---------- */
   function catalogue() {
     const subs = S.cfg.subjects || [];
@@ -201,9 +222,10 @@
     <section class="card narrow" style="max-width:520px" aria-label="Account">
       <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>
       <div id="authBody"></div></section>
+    ${realBanner()}
     ${wheelSection()}
     ${catalogue()}`;
-    mountTip(); wireFiles(); wireWheel();
+    mountTip(); wireFiles(); wireWheel(); wireReal();
     view.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderLanding(); });
     view.querySelectorAll('[data-try]').forEach(b => b.onclick = async () => { MQ.staticGuest(); S.me = await api('/me'); route(); window.scrollTo({ top: 0 }); });
     const body = document.getElementById('authBody');
@@ -266,6 +288,7 @@
     const { user, subjects, progress, log } = S.me;
     view.innerHTML = `
     <section class="hero"><span class="label">Library</span><h1>Hello, ${esc(firstName(user.name))}</h1><p class="sub${S.cfg.welcome ? ' wish' : ''}">${esc(S.cfg.welcome || S.cfg.tagline)}</p></section>
+    ${realBanner()}
     ${wheelSection()}
     ${subjects.length ? `<div class="grid">${subjects.map(s => {
       const p = progress[s.id] || { seen: 0, correct: 0, missed: 0 }, pct = s.qcount ? Math.round(100 * p.seen / s.qcount) : 0, note = accessNote(s);
@@ -279,7 +302,7 @@
     ${fileSection(S.me.files, 'library')}
     ${log.length ? `<section class="card"><h2>Recent practice</h2><div class="tablewrap"><table><thead><tr><th>When</th><th>Subject</th><th>Mode</th><th class="num">Score</th></tr></thead><tbody>${log.slice(0, 6).map(l => {
       const sub = subjects.find(s => s.id === l.sid); return `<tr><td>${esc(MQ.fmtDateTime(l.t))}</td><td>${esc(sub ? sub.name : l.sid)}</td><td>${esc(l.mode)}</td><td class="num">${l.ok} / ${l.total}</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}`;
-    mountTip(); wireFiles(); wireWheel();
+    mountTip(); wireFiles(); wireWheel(); wireReal();
     view.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { location.hash = '#/s/' + b.dataset.open; });
     view.querySelectorAll('[data-unlock]').forEach(b => b.onclick = () => { S.unlock = b.dataset.unlock; location.hash = '#/account'; });
     view.querySelectorAll('[data-signin]').forEach(b => b.onclick = signOut);
@@ -288,6 +311,7 @@
   /* ---------- subject: setup ---------- */
   const cacheKey = id => `mq_cache_${S.me.user.username}_${id}`;
   async function openSubject(id) {
+    const real = S.real && id === REAL.id; S.real = false; // came from the Real exam button
     loading('Opening the quiz…');
     try {
       S.subj = await api('/subject/' + id);
@@ -301,6 +325,7 @@
     const have = new Set((S.subj.questions || []).map(q => q.topic || 'General')), preSet = pre && pre.filter(t => have.has(t)).length ? new Set(pre.filter(t => have.has(t))) : null;
     const pr = pref.get(); S.pick = { topics: preSet, count: pr.count ?? 20, mode: pr.mode || 'practice', source: 'all', shuffle: pr.shuffle ?? true, time: [30, 60, 90].includes(pr.time) ? pr.time : 0,
       qtime: pr.qtime === 0 ? 0 : (Number.isFinite(pr.qtime) && pr.qtime >= 10 && pr.qtime <= 600 ? Math.round(pr.qtime) : 60), qcustom: !!pr.qcustom && pr.qtime >= 10 }; // seconds for each question (default 1 minute, 0 = no timer)
+    if (real) return startReal();
     renderSetup();
   }
   const topicOf = q => q.topic || 'General';
@@ -366,8 +391,8 @@
         <li>Questions you leave <b>unanswered count as wrong</b>.</li>
         <li>When the time ends, the exam <b>closes and is marked automatically</b>.</li></ul>
       <div class="actions"><button class="btn" id="rback" type="button">Back</button><button class="btn primary big" id="rstart" type="button">Start exam</button></div></section>`;
-    document.getElementById('rback').onclick = () => { S.screen = null; renderSetup(); };
-    document.getElementById('rstart').onclick = () => startQuiz(list);
+    document.getElementById('rback').onclick = () => { S.screen = null; if (S.realRun) { S.realRun = false; location.hash = '#/'; } else renderSetup(); };
+    document.getElementById('rstart').onclick = () => { S.realRun = false; startQuiz(list); };
     window.scrollTo({ top: 0 });
   }
 

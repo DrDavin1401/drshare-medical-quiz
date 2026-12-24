@@ -115,7 +115,7 @@
     if (!tabs.some(t => t[0] === S.tab)) S.tab = 'in';
     view.innerHTML = `
     <section class="hero"><span class="label">Medical exam practice</span><h1>${esc(c.appName)}</h1>
-      <p class="sub">${esc(c.tagline)}</p><span class="host"><span class="label" style="color:inherit">Host</span> <b>${esc(c.hostName)}</b></span>
+      <p class="sub">${esc(c.tagline)}</p>
       ${c.welcome ? `<p class="sub wish">${esc(c.welcome)}</p>` : ''}</section>
     <section class="card narrow" style="max-width:520px" aria-label="Account">
       <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>

@@ -259,14 +259,18 @@
   const clockText = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60, p = n => String(n).padStart(2, '0'); return h ? `${h}:${p(m)}:${p(r)}` : `${p(m)}:${p(r)}`; };
   function tickClock(z) {
     if (S.quiz !== z || z.finished || S.screen !== 'quiz') { clearInterval(z.timer); return; }
-    const left = z.endsAt - Date.now(), el = document.getElementById('clock');
+    const el = document.getElementById('clock');
+    if (z.mode !== 'exam') { if (el) el.textContent = clockText(Math.floor((Date.now() - z.startedAt) / 1000) * 1000); return; } // practice: a stopwatch (time used), no limit
+    const left = z.endsAt - Date.now();
     if (el) { el.textContent = clockText(left); el.parentElement.classList.toggle('low', left <= 60000); }
     if (left <= 0) { clearInterval(z.timer); z.timeUp = true; finish(true); }
   }
   function startQuiz(list) {
     if (S.quiz && S.quiz.timer) clearInterval(S.quiz.timer);
     const z = S.quiz = { mode: S.pick.mode, i: 0, items: list.map(q => ({ id: q.id, order: (S.pick.shuffle && !q.keepOrder) ? shuffle(q.options.map((_, i) => i)) : q.options.map((_, i) => i), pick: [], done: false, ok: null })) };
-    if (z.mode === 'exam') { z.minutes = z.items.length; z.startedAt = Date.now(); z.endsAt = z.startedAt + z.minutes * 60000; z.timer = setInterval(() => tickClock(z), 500); }
+    z.startedAt = Date.now();
+    if (z.mode === 'exam') { z.minutes = z.items.length; z.endsAt = z.startedAt + z.minutes * 60000; }
+    z.timer = setInterval(() => tickClock(z), 500); // exam: countdown; practice: stopwatch
     S.screen = 'quiz'; renderQuiz(); window.scrollTo({ top: 0 });
   }
   const isRight = (q, pick) => !pick.length ? false : q.type === 'multi' ? pick.length === q.answer.length && pick.every(p => q.answer.includes(p)) : pick.length === 1 && q.answer.includes(pick[0]);
@@ -294,8 +298,10 @@
       <div class="grid-q" role="group" aria-label="Jump to a question">${z.items.map((x, n) => `<button type="button" class="qn${n === z.i ? ' cur' : ''}${x.pick.length ? ' ans' : ''}${x.flag ? ' flg' : ''}" data-go="${n}" aria-label="Question ${n + 1}${x.pick.length ? ', answered' : ', not answered'}${x.flag ? ', flagged' : ''}" ${n === z.i ? 'aria-current="true"' : ''}>${n + 1}</button>`).join('')}</div>
       <div class="legend muted"><span><i class="qn ans"></i> answered</span><span><i class="qn"></i> not answered</span><span><i class="qn flg"></i> flagged</span></div>
       <div class="actions"><span class="muted" style="font-size:12.5px">You can go back and change any answer until you submit.</span><button class="btn primary" id="finishx" type="button">Submit exam</button></div></section>` : '';
-    view.innerHTML = `${confirmBar}<section class="card narrow" aria-label="Question">
-      <div class="qtop"><div class="row"><span class="label">Question ${z.i + 1} of ${total}</span>${z.mode === 'practice' ? `<span class="muted mono">${right} / ${answered} correct</span>` : `<span class="clock" role="timer" aria-label="Time left"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${clockText(z.endsAt - Date.now())}</b></span>`}</div>
+    /* the time bar is pinned under the top menu, so the time is always in view while scrolling */
+    const timebar = `<div class="timebar" id="timebar"><span class="muted">${exam ? 'Time left' : 'Time used'}</span><span class="clock${exam ? '' : ' watch'}" role="timer" aria-label="${exam ? 'Time left' : 'Time used'}"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${exam ? clockText(z.endsAt - Date.now()) : clockText(Math.floor((Date.now() - z.startedAt) / 1000) * 1000)}</b></span></div>`;
+    view.innerHTML = `${timebar}${confirmBar}<section class="card narrow" aria-label="Question">
+      <div class="qtop"><div class="row"><span class="label">Question ${z.i + 1} of ${total}</span>${exam ? `<span class="muted mono">${answered} / ${total} answered</span>` : `<span class="muted mono">${right} / ${answered} correct</span>`}</div>
         <div class="bar"><i style="width:${100 * (exam ? answered : z.i + (it.done ? 1 : 0)) / total}%"></i></div>
         <div class="meta">${q.code ? `<span class="tag">${esc(q.code)}</span>` : ''}<span>${esc(topicOf(q))}</span>${q.page ? `<span class="mono">Ref p. ${esc(q.page)}</span>` : ''}${q.khmer ? '<span class="badge warn">Translated from Khmer</span>' : ''}${multi ? '<span class="badge warn">Select all that apply</span>' : ''}</div></div>
       <p class="stem">${esc(q.stem)}</p>
@@ -312,6 +318,7 @@
     view.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { const d = document.getElementById('zoom'); document.getElementById('zoomImg').src = b.dataset.zoom; try { d.showModal(); } catch { d.setAttribute('open', ''); } });
     const nx = document.getElementById('next'); if (nx) nx.onclick = next; const ck = document.getElementById('check'); if (ck) ck.onclick = check;
     const qt = document.getElementById('quit'); if (qt) qt.onclick = () => finish(true);
+    const tb = document.querySelector('.topbar'); if (tb) document.documentElement.style.setProperty('--tb', tb.offsetHeight + 'px'); // where the pinned time bar sits
   }
   function goTo(n) { const z = S.quiz; if (!z || n < 0 || n >= z.items.length) return; z.i = n; z.confirming = false; renderQuiz(); window.scrollTo({ top: 0 }); }
   function choose(oi) {
@@ -360,7 +367,7 @@
       <div class="score"><b>${right} / ${done.length}</b><span>${pct}%</span></div>
       ${z.timeUp ? `<p class="timeup"><b>Time is up.</b> Your ${z.minutes} minute${z.minutes === 1 ? '' : 's'} (1 minute per question) ended, so the exam was closed and marked.</p>` : ''}
       ${z.mode === 'exam' ? `<p class="muted">You answered ${done.filter(x => x.pick.length).length} of ${z.items.length} questions${done.some(x => !x.pick.length) ? '; unanswered questions count as wrong' : ''}. Time used: <b class="mono">${clockText(Math.min(z.finishedAt, z.endsAt) - z.startedAt)}</b> of <span class="mono">${clockText(z.minutes * 60000)}</span>.</p>`
-        : done.length < z.items.length ? `<p class="muted">You answered ${done.length} of ${z.items.length} questions.</p>` : ''}
+        : `<p class="muted">${done.length < z.items.length ? `You answered ${done.length} of ${z.items.length} questions. ` : ''}Time used: <b class="mono">${clockText(Math.floor((z.finishedAt - z.startedAt) / 1000) * 1000)}</b>.</p>`}
       <div class="mods">${Object.entries(by).map(([t, v]) => `<div class="mrow"><span>${esc(t)}</span><span class="val">${v[0]} / ${v[1]}</span><div class="bar"><i style="width:${100 * v[0] / v[1]}%"></i></div></div>`).join('')}</div>
       <div class="actions"><button class="btn" id="toSetup" type="button">Change settings</button><span style="display:flex;gap:10px;flex-wrap:wrap">
         ${wrong.length ? `<button class="btn" id="retry" type="button">Retry the ${wrong.length} I missed</button>` : ''}<button class="btn primary" id="again" type="button">New random quiz</button></span></div></section>

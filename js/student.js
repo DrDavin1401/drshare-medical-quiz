@@ -102,9 +102,10 @@
     const subs = S.cfg.subjects || [];
     return (subs.length ? quizCards(subs) : '') + fileSection(S.cfg.files, 'landing');
   }
+  const quizCover = s => s.cover ? `<div class="qcover"><img src="${esc(MQ.imgUrl(s.cover))}" alt="" loading="lazy"></div>` : '';
   function quizCards(subs) {
     return `<section class="stack"><h2>Quiz library</h2><div class="grid">${subs.map(s => `
-      <div class="card subject"><div class="head"><h3>${esc(s.name)}</h3><span class="badge ${s.free ? 'good' : ''}">${esc(!s.open && s.free ? 'Free · sign in' : priceText(s))}</span></div>
+      <div class="card subject${s.cover ? ' hascover' : ''}">${quizCover(s)}<div class="head"><h3>${esc(s.name)}</h3><span class="badge ${s.free ? 'good' : ''}">${esc(!s.open && s.free ? 'Free · sign in' : priceText(s))}</span></div>
       <p class="muted">${esc(s.desc)}</p><p class="mono muted">${s.qcount} questions${s.topics.length ? ' · ' + s.topics.length + ' topics' : ''}</p>
       ${STATIC && s.open ? `<div><button class="btn primary" data-try type="button">Try it free</button></div>` : STATIC ? `<p class="muted" style="font-size:13px">Sign in with your account to practice this quiz.</p>` : ''}</div>`).join('')}</div></section>`;
   }
@@ -114,7 +115,7 @@
     const c = S.cfg, tabs = [['in', 'Sign in'], ...(c.allowSignup ? [['new', 'Create account']] : []), ['req', 'Request access']];
     if (!tabs.some(t => t[0] === S.tab)) S.tab = 'in';
     view.innerHTML = `
-    <section class="hero"><span class="label">Medical exam practice</span><h1>${esc(c.appName)}</h1>
+    <section class="hero"><span class="label">Medical exam practice</span><h1${c.heroTitle ? ' class="kh" lang="km"' : ''}>${esc(c.heroTitle || c.appName)}</h1>
       <p class="sub">${esc(c.tagline)}</p>
       ${c.welcome ? `<p class="sub wish">${esc(c.welcome)}</p>` : ''}</section>
     <section class="card narrow" style="max-width:520px" aria-label="Account">
@@ -186,7 +187,7 @@
     <section class="hero"><span class="label">Library</span><h1>Hello, ${esc(firstName(user.name))}</h1><p class="sub${S.cfg.welcome ? ' wish' : ''}">${esc(S.cfg.welcome || S.cfg.tagline)}</p></section>
     ${subjects.length ? `<div class="grid">${subjects.map(s => {
       const p = progress[s.id] || { seen: 0, correct: 0, missed: 0 }, pct = s.qcount ? Math.round(100 * p.seen / s.qcount) : 0, note = accessNote(s);
-      return `<div class="card subject"><div class="head"><h3>${esc(s.name)}</h3>${s.access ? `<span class="badge ${s.free ? 'good' : ''}">${esc(note || 'Open')}</span>` : '<span class="badge warn">Locked</span>'}</div>
+      return `<div class="card subject${s.cover ? ' hascover' : ''}">${quizCover(s)}<div class="head"><h3>${esc(s.name)}</h3>${s.access ? `<span class="badge ${s.free ? 'good' : ''}">${esc(note || 'Open')}</span>` : '<span class="badge warn">Locked</span>'}</div>
         <p class="muted">${esc(s.desc)}</p>
         <div class="stack gap6"><div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div><p class="mono muted">${s.qcount} questions · ${p.seen} seen · ${p.correct} correct${p.missed ? ' · ' + p.missed + ' to review' : ''}</p></div>
         ${s.access ? `<button class="btn primary" data-open="${esc(s.id)}" type="button" ${s.qcount ? '' : 'disabled'}>${s.qcount ? 'Practice' : 'No questions yet'}</button>`

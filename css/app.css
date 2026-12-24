@@ -95,6 +95,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
 .stat b { font-family: var(--font-display); font-size: 26px; font-variant-numeric: tabular-nums; } .stat span { color: var(--muted); font-size: 13px; }
+.subject.hascover { overflow: hidden; } .subject .qcover { margin: -22px -22px 2px; aspect-ratio: 1200 / 630; background: var(--surface-2); border-bottom: 1px solid var(--line); } .subject .qcover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .subject { gap: 12px; } .subject .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .keynote { font-size: 13.5px; color: var(--muted); border-left: 3px solid var(--accent-line); padding-left: 12px; }
 .install { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; border: 1px dashed var(--accent); border-radius: 12px; background: var(--surface); }
@@ -142,7 +143,7 @@ dialog .dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wra
 .kh, :lang(km) { font-family: "Kh Ang Theara", var(--font-body); line-height: 1.9; }
 .topnav a, .topnav button { white-space: nowrap; }
 @media (max-width: 760px) { .topbar-in { flex-wrap: wrap; row-gap: 4px; } .topnav { margin-left: 0; width: 100%; overflow-x: auto; } }
-@media (max-width: 640px) { .card { padding: 16px; } .brand small { display: none; } .topnav a, .topnav button { padding: 8px 9px; } .seg button { padding: 8px 12px; } .pay { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .card { padding: 16px; } .subject .qcover { margin: -16px -16px 2px; } .brand small { display: none; } .topnav a, .topnav button { padding: 8px 9px; } .seg button { padding: 8px 12px; } .pay { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* study files: cover cards */

@@ -1,0 +1,392 @@
+// Student app: sign in, library, quizzes, account and payments.
+(() => {
+  const { api, esc, toast, money, fmtDate, shuffle } = MQ;
+  const view = document.getElementById('view'), nav = document.getElementById('nav');
+  document.getElementById('mark').innerHTML = MQ.MARK;
+  const LET = 'ABCDEFGHIJ';
+  const STATIC = !!window.MQ_STATIC; // GitHub website mode: no server
+  const tgLink = (msg) => { const l = (S.cfg.payment || {}).link || ''; return /t\.me\//.test(l) ? l.replace(/\?.*$/, '') + '?text=' + encodeURIComponent(msg) : ''; };
+  // after sending a request: show a message (or payment code) to copy or send to the host
+  function shareBox(el, title, intro, message) {
+    const tg = tgLink(message);
+    el.innerHTML = `<div class="stack"><h3>${esc(title)}</h3><p class="muted">${esc(intro)}</p><textarea class="inp" id="shmsg" readonly style="min-height:130px;font-family:var(--font-mono);font-size:13px">${esc(message)}</textarea>
+      <div class="row" style="justify-content:flex-start"><button class="btn primary" id="shcp" type="button">Copy message</button>${tg ? `<a class="btn" href="${esc(tg)}" target="_blank" rel="noopener">Send on Telegram</a>` : ''}</div></div>`;
+    el.querySelector('#shcp').onclick = () => MQ.copy(message);
+  }
+  const S = { cfg: null, me: null, subj: null, quiz: null, tab: 'in', pick: { topics: null, count: 20, mode: 'practice', source: 'all', shuffle: true } };
+
+  /* ---------- small helpers ---------- */
+  const pref = { get() { try { return JSON.parse(MQ.store.get('mq_prefs') || '{}'); } catch { return {}; } }, set(v) { MQ.store.set('mq_prefs', JSON.stringify(v)); } };
+  const firstName = n => String(n || '').trim().split(/\s+/)[0] || 'there';
+  const loading = t => { view.innerHTML = `<section class="card"><p class="muted">${esc(t || 'Loading…')}</p></section>`; };
+  const priceText = s => s.open ? 'Free for everyone' : s.free ? 'Free' : (s.price ? money(s.price, S.cfg.currency) + (s.days ? ' for ' + s.days + ' days' : ' · lifetime') : 'Premium');
+  function accessNote(s) {
+    if (S.me.user.role === 'admin') return 'Admin access';
+    if (s.free) return 'Free';
+    const a = S.me.user.access || {};
+    const e = [a.all, (a.subjects || {})[s.id]].filter(x => x === 'never' || (x && Date.parse(x) > Date.now()));
+    if (!e.length) return '';
+    return e.includes('never') ? 'Full access' : 'Access until ' + fmtDate(e.sort().pop());
+  }
+  function renderNav() {
+    if (!S.me) { nav.innerHTML = ''; return; }
+    const h = location.hash;
+    if (S.me.user.role === 'guest') { nav.innerHTML = '<a href="#/" class="on">Library</a><button type="button" id="signout">Sign in</button>'; document.getElementById('signout').onclick = signOut; return; }
+    nav.innerHTML = `<a href="#/" class="${!h || h === '#/' || h.startsWith('#/s/') ? 'on' : ''}">Library</a><a href="#/account" class="${h === '#/account' ? 'on' : ''}">Account</a>` +
+      (S.me.user.role === 'admin' ? '<a href="/admin.html">Admin</a>' : '') + '<button type="button" id="signout">Sign out</button>';
+    document.getElementById('signout').onclick = signOut;
+  }
+  function signOut() {
+    if (MQ.staticLogout) MQ.staticLogout();
+    MQ.clearToken(); S.me = null; S.subj = null; S.quiz = null; location.hash = '#/'; renderNav(); renderLanding();
+  }
+  MQ.onAuthLost(() => { if (S.me) { MQ.clearToken(); S.me = null; S.quiz = null; renderNav(); renderLanding('Please sign in again.'); } });
+
+  /* ---------- install tip (iPhone / Android / PC) ---------- */
+  const box = document.createElement('div');
+  box.className = 'install'; box.hidden = true;
+  box.innerHTML = '<img src="icons/icon-192.png" alt=""><div class="itxt"><b>Get the app</b><span id="installHint"></span></div><button class="btn primary" id="installBtn" type="button" hidden>Install app</button><button class="btn ghost" id="installClose" type="button">Hide</button>';
+  let deferred = null;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const ua = navigator.userAgent, isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), isAndroid = /android/i.test(ua);
+  const tipHidden = () => MQ.store.get('mq_install_hidden') === '1';
+  function showTip(text) { if (standalone || tipHidden()) return; box.querySelector('#installHint').textContent = text; box.hidden = false; }
+  box.querySelector('#installClose').onclick = () => { box.hidden = true; MQ.store.set('mq_install_hidden', '1'); };
+  box.querySelector('#installBtn').onclick = async () => { if (!deferred) return; deferred.prompt(); try { await deferred.userChoice; } catch {} deferred = null; box.hidden = true; };
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; box.querySelector('#installBtn').hidden = false; showTip('Install this app on your device. It opens full screen and works offline.'); });
+  addEventListener('appinstalled', () => { box.hidden = true; });
+  if (isIOS) showTip('On iPhone or iPad: tap the Share button ⬆️, then “Add to Home Screen”.');
+  else if (isAndroid) setTimeout(() => { if (!deferred) showTip('On Android: open the browser menu ⋮, then tap “Install app” or “Add to Home screen”.'); }, 2500);
+  const mountTip = () => { view.insertBefore(box, view.children[1] || null); };
+  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+
+  /* ---------- landing: sign in, create account, request access ---------- */
+  function catalogue() {
+    const subs = S.cfg.subjects || [];
+    if (!subs.length) return '';
+    return `<section class="stack"><h2>Quiz library</h2><div class="grid">${subs.map(s => `
+      <div class="card subject"><div class="head"><h3>${esc(s.name)}</h3><span class="badge ${s.free ? 'good' : ''}">${esc(priceText(s))}</span></div>
+      <p class="muted">${esc(s.desc)}</p><p class="mono muted">${s.qcount} questions${s.topics.length ? ' · ' + s.topics.length + ' topics' : ''}</p>
+      ${STATIC && s.open ? `<div><button class="btn primary" data-try type="button">Try it free</button></div>` : ''}</div>`).join('')}</div></section>`;
+  }
+  function renderLanding(msg) {
+    msg = msg || S.flash; S.flash = null;
+    renderNav();
+    const c = S.cfg, tabs = [['in', 'Sign in'], ...(c.allowSignup ? [['new', 'Create account']] : []), ['req', 'Request access']];
+    if (!tabs.some(t => t[0] === S.tab)) S.tab = 'in';
+    view.innerHTML = `
+    <section class="hero"><span class="label">Medical exam practice</span><h1>${esc(c.appName)}</h1>
+      <p class="sub">${esc(c.tagline)}</p><span class="host"><span class="label" style="color:inherit">Host</span> <b>${esc(c.hostName)}</b></span>
+      ${c.welcome ? `<p class="sub">${esc(c.welcome)}</p>` : ''}</section>
+    <section class="card narrow" style="max-width:520px" aria-label="Account">
+      <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>
+      <div id="authBody"></div></section>
+    ${catalogue()}`;
+    mountTip();
+    view.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderLanding(); });
+    view.querySelectorAll('[data-try]').forEach(b => b.onclick = async () => { MQ.staticGuest(); S.me = await api('/me'); route(); window.scrollTo({ top: 0 }); });
+    const body = document.getElementById('authBody');
+    if (S.tab === 'in') {
+      body.innerHTML = `<form id="f" class="stack" novalidate>
+        <div class="field"><label for="u">Username</label><input id="u" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+        <div class="field"><label for="p">Password</label><input id="p" type="password" autocomplete="current-password"></div>
+        <p class="err" id="err" role="alert">${esc(msg || '')}</p><button class="btn primary big" id="go" type="submit">Sign in</button>
+        <p class="hint">No account yet? ${c.allowSignup ? 'Choose “Create account”, or use' : 'Use'} “Request access” and the host will contact you.</p></form>`;
+      document.getElementById('u').focus();
+      document.getElementById('f').onsubmit = async e => {
+        e.preventDefault(); const err = document.getElementById('err'), go = document.getElementById('go'); err.textContent = '';
+        const username = document.getElementById('u').value, password = document.getElementById('p').value;
+        if (!username || !password) { err.textContent = 'Type your username and password.'; return; }
+        go.disabled = true; go.textContent = 'Checking…';
+        try { const r = await api('/login', { method: 'POST', body: { username, password } }); await startSession(r.token); }
+        catch (ex) { err.textContent = ex.message; go.disabled = false; go.textContent = 'Sign in'; }
+      };
+    } else if (S.tab === 'new') {
+      body.innerHTML = `<form id="f" class="stack" novalidate>
+        <div class="field"><label for="n">Your full name</label><input id="n" autocomplete="name" maxlength="80"></div>
+        <div class="field"><label for="u">Choose a username</label><input id="u" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32"><span class="hint">3 to 32 letters, numbers, dot, dash or underscore.</span></div>
+        <div class="field"><label for="p">Choose a password</label><input id="p" type="password" autocomplete="new-password"><span class="hint">6 characters or more.</span></div>
+        <div class="field"><label for="c">Phone or Telegram (optional)</label><input id="c" maxlength="120"></div>
+        <p class="err" id="err" role="alert"></p><button class="btn primary big" id="go" type="submit">Create account</button></form>`;
+      const n = document.getElementById('n'), u = document.getElementById('u');
+      n.oninput = () => { if (!u.dataset.touched) u.value = MQ.slugUser(n.value); }; u.oninput = () => { u.dataset.touched = '1'; };
+      document.getElementById('f').onsubmit = async e => {
+        e.preventDefault(); const err = document.getElementById('err'), go = document.getElementById('go'); err.textContent = ''; go.disabled = true; go.textContent = 'Creating…';
+        try { const r = await api('/signup', { method: 'POST', body: { name: n.value, username: u.value, password: document.getElementById('p').value, contact: document.getElementById('c').value } }); await startSession(r.token); }
+        catch (ex) { err.textContent = ex.message; go.disabled = false; go.textContent = 'Create account'; }
+      };
+    } else {
+      const subs = c.subjects || [];
+      body.innerHTML = `<form id="f" class="stack" novalidate>
+        <p class="muted">Tell the host who you are and what you need. You will be contacted with your login.</p>
+        <div class="field"><label for="n">Your full name</label><input id="n" maxlength="80"></div>
+        <div class="field"><label for="c">Phone number or Telegram</label><input id="c" maxlength="120"></div>
+        ${subs.length ? `<div class="field"><span class="label">Interested in</span><div class="stack gap6">${subs.map(s => `<label class="toggle"><input type="checkbox" name="it" value="${esc(s.id)}"> ${esc(s.name)} <span class="muted">(${esc(priceText(s))})</span></label>`).join('')}</div></div>` : ''}
+        <div class="field"><label for="no">Message (optional)</label><textarea id="no" maxlength="500"></textarea></div>
+        <input id="web" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+        <p class="err" id="err" role="alert"></p><button class="btn primary big" id="go" type="submit">Send request</button></form>`;
+      document.getElementById('f').onsubmit = async e => {
+        e.preventDefault(); const err = document.getElementById('err'), go = document.getElementById('go'); err.textContent = ''; go.disabled = true;
+        try {
+          const r = await api('/request', { method: 'POST', body: { name: document.getElementById('n').value, contact: document.getElementById('c').value, note: document.getElementById('no').value, website: document.getElementById('web').value, items: [...body.querySelectorAll('[name=it]:checked')].map(x => x.value) } });
+          if (STATIC) shareBox(body, 'Send this message to the host', 'Copy it and send it to the host. You will receive your login after that.', r.message);
+          else body.innerHTML = '<div class="stack"><h3>Request sent</h3><p class="muted">Thank you. The host will contact you soon with your login.</p></div>';
+        } catch (ex) { err.textContent = ex.message; go.disabled = false; }
+      };
+    }
+  }
+  async function startSession(token) {
+    MQ.setToken(token); S.me = await api('/me'); flushPending(); route(); window.scrollTo({ top: 0 });
+  }
+
+  /* ---------- library ---------- */
+  function renderLibrary() {
+    renderNav();
+    const { user, subjects, progress, log } = S.me;
+    view.innerHTML = `
+    <section class="hero"><span class="label">Library</span><h1>Hello, ${esc(firstName(user.name))}</h1><p class="sub">${esc(S.cfg.welcome || S.cfg.tagline)}</p></section>
+    ${subjects.length ? `<div class="grid">${subjects.map(s => {
+      const p = progress[s.id] || { seen: 0, correct: 0, missed: 0 }, pct = s.qcount ? Math.round(100 * p.seen / s.qcount) : 0, note = accessNote(s);
+      return `<div class="card subject"><div class="head"><h3>${esc(s.name)}</h3>${s.access ? `<span class="badge ${s.free ? 'good' : ''}">${esc(note || 'Open')}</span>` : '<span class="badge warn">Locked</span>'}</div>
+        <p class="muted">${esc(s.desc)}</p>
+        <div class="stack gap6"><div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div><p class="mono muted">${s.qcount} questions · ${p.seen} seen · ${p.correct} correct${p.missed ? ' · ' + p.missed + ' to review' : ''}</p></div>
+        ${s.access ? `<button class="btn primary" data-open="${esc(s.id)}" type="button" ${s.qcount ? '' : 'disabled'}>${s.qcount ? 'Practice' : 'No questions yet'}</button>`
+          : (user.role === 'guest' ? `<div class="row"><span class="muted">${esc(priceText(s))}</span><button class="btn primary" data-signin type="button">Sign in to unlock</button></div>`
+            : `<div class="row"><span class="muted">${esc(priceText(s))}</span><button class="btn primary" data-unlock="${esc(s.id)}" type="button">Get access</button></div>`)}</div>`;
+    }).join('')}</div>` : '<section class="card"><p class="muted">No quizzes are published yet. Please check back soon.</p></section>'}
+    ${log.length ? `<section class="card"><h2>Recent practice</h2><div class="tablewrap"><table><thead><tr><th>When</th><th>Subject</th><th>Mode</th><th class="num">Score</th></tr></thead><tbody>${log.slice(0, 6).map(l => {
+      const sub = subjects.find(s => s.id === l.sid); return `<tr><td>${esc(MQ.fmtDateTime(l.t))}</td><td>${esc(sub ? sub.name : l.sid)}</td><td>${esc(l.mode)}</td><td class="num">${l.ok} / ${l.total}</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}`;
+    mountTip();
+    view.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { location.hash = '#/s/' + b.dataset.open; });
+    view.querySelectorAll('[data-unlock]').forEach(b => b.onclick = () => { S.unlock = b.dataset.unlock; location.hash = '#/account'; });
+    view.querySelectorAll('[data-signin]').forEach(b => b.onclick = signOut);
+  }
+
+  /* ---------- subject: setup ---------- */
+  const cacheKey = id => `mq_cache_${S.me.user.username}_${id}`;
+  async function openSubject(id) {
+    loading('Opening the quiz…');
+    try {
+      S.subj = await api('/subject/' + id);
+      try { MQ.store.set(cacheKey(id), JSON.stringify(S.subj)); } catch {}
+    } catch (e) {
+      let cached = null; try { cached = JSON.parse(MQ.store.get(cacheKey(id)) || 'null'); } catch {}
+      if (e.offline && cached) { S.subj = cached; toast('Offline: using the saved copy'); }
+      else { toast(e.message); location.hash = '#/'; return; }
+    }
+    const pr = pref.get(); S.pick = { topics: null, count: pr.count ?? 20, mode: pr.mode || 'practice', source: 'all', shuffle: pr.shuffle ?? true };
+    renderSetup();
+  }
+  const topicOf = q => q.topic || 'General';
+  function pool() {
+    const hist = S.subj.history || {}, topics = S.pick.topics;
+    return S.subj.questions.filter(q => (!topics || topics.has(topicOf(q))) &&
+      (S.pick.source === 'all' || (S.pick.source === 'new' && !hist[q.id]) || (S.pick.source === 'missed' && hist[q.id] && hist[q.id][2])));
+  }
+  function renderSetup() {
+    renderNav();
+    const { subject, questions, history } = S.subj, hist = history || {};
+    const topics = [...new Set(questions.map(topicOf))];
+    if (!S.pick.topics) S.pick.topics = new Set(topics);
+    const counts = Object.fromEntries(topics.map(t => [t, questions.filter(q => topicOf(q) === t).length]));
+    const P = pool(), n = S.pick.count === 0 ? P.length : Math.min(S.pick.count, P.length);
+    const seen = Object.keys(hist).length, missed = Object.values(hist).filter(h => h[2]).length, fresh = questions.length - seen;
+    view.innerHTML = `
+    <section class="hero"><a href="#/" class="muted">← Library</a><h1>${esc(subject.name)}</h1><p class="sub">${esc(subject.desc)}</p></section>
+    <section class="card narrow" aria-label="Quiz settings">
+      ${topics.length > 1 ? `<div class="stack"><div class="row"><span class="label">Topics</span><button class="btn ghost sm" id="allT" type="button">${S.pick.topics.size === topics.length ? 'Clear all' : 'Select all'}</button></div>
+        <div class="chips">${topics.map(t => `<button class="chip" type="button" data-topic="${esc(t)}" aria-pressed="${S.pick.topics.has(t)}">${esc(t)} <span class="mono">${counts[t]}</span></button>`).join('')}</div></div>` : ''}
+      <div class="stack"><span class="label">Questions</span><div class="seg" role="group">${[10, 20, 40, 0].map(c => `<button type="button" data-count="${c}" aria-pressed="${S.pick.count === c}">${c || 'All'}</button>`).join('')}</div></div>
+      <div class="stack"><span class="label">Mode</span><div class="seg" role="group"><button type="button" data-mode="practice" aria-pressed="${S.pick.mode === 'practice'}">Practice · answer after each</button><button type="button" data-mode="exam" aria-pressed="${S.pick.mode === 'exam'}">Exam · answers at the end</button></div></div>
+      <div class="stack"><span class="label">Draw from</span><div class="seg" role="group"><button type="button" data-source="all" aria-pressed="${S.pick.source === 'all'}">All</button><button type="button" data-source="new" aria-pressed="${S.pick.source === 'new'}" ${fresh ? '' : 'disabled'}>Not seen yet (${fresh})</button><button type="button" data-source="missed" aria-pressed="${S.pick.source === 'missed'}" ${missed ? '' : 'disabled'}>Missed before (${missed})</button></div></div>
+      <label class="toggle"><input type="checkbox" id="shuf" ${S.pick.shuffle ? 'checked' : ''}> Shuffle the answer order</label>
+      <div class="row"><span class="muted">${P.length ? `${n} random question${n === 1 ? '' : 's'} from a pool of ${P.length}` : 'No questions match these settings'}</span><button class="btn primary big" id="start" type="button" ${P.length ? '' : 'disabled'}>Start quiz</button></div>
+    </section>`;
+    const save = () => pref.set({ count: S.pick.count, mode: S.pick.mode, shuffle: S.pick.shuffle });
+    view.querySelectorAll('[data-topic]').forEach(b => b.onclick = () => { const t = b.dataset.topic; S.pick.topics.has(t) ? S.pick.topics.delete(t) : S.pick.topics.add(t); renderSetup(); });
+    const all = document.getElementById('allT'); if (all) all.onclick = () => { S.pick.topics = S.pick.topics.size === topics.length ? new Set() : new Set(topics); renderSetup(); };
+    view.querySelectorAll('[data-count]').forEach(b => b.onclick = () => { S.pick.count = +b.dataset.count; save(); renderSetup(); });
+    view.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.pick.mode = b.dataset.mode; save(); renderSetup(); });
+    view.querySelectorAll('[data-source]').forEach(b => b.onclick = () => { S.pick.source = b.dataset.source; renderSetup(); });
+    document.getElementById('shuf').onchange = e => { S.pick.shuffle = e.target.checked; save(); };
+    document.getElementById('start').onclick = () => startQuiz(shuffle(P).slice(0, S.pick.count === 0 ? P.length : S.pick.count));
+  }
+
+  /* ---------- quiz ---------- */
+  const Q = id => S.subj.questions.find(q => q.id === id);
+  function startQuiz(list) {
+    S.quiz = { mode: S.pick.mode, i: 0, items: list.map(q => ({ id: q.id, order: (S.pick.shuffle && !q.keepOrder) ? shuffle(q.options.map((_, i) => i)) : q.options.map((_, i) => i), pick: [], done: false, ok: null })) };
+    S.screen = 'quiz'; renderQuiz(); window.scrollTo({ top: 0 });
+  }
+  const isRight = (q, pick) => !pick.length ? false : q.type === 'multi' ? pick.length === q.answer.length && pick.every(p => q.answer.includes(p)) : pick.length === 1 && q.answer.includes(pick[0]);
+  function renderQuiz() {
+    const z = S.quiz, it = z.items[z.i], q = Q(it.id), total = z.items.length, reveal = z.mode === 'practice' && it.done;
+    const answered = z.items.filter(x => x.done).length, right = z.items.filter(x => x.ok).length, multi = q.type === 'multi';
+    const opts = it.order.map((oi, pos) => {
+      const sel = it.pick.includes(oi), corr = q.answer.includes(oi); let cls = '', mark = '';
+      if (reveal) { if (corr) { cls = 'good'; mark = sel ? 'Your answer ✓' : (q.type === 'any' ? 'Also accepted' : 'Correct answer'); } else if (sel) { cls = 'bad'; mark = 'Your answer ✗'; } }
+      return `<button type="button" class="opt ${cls}" data-oi="${oi}" aria-pressed="${sel}" ${reveal ? 'disabled' : ''}><span class="k">${LET[pos]}</span><span class="t">${esc(q.options[oi])}</span><span class="mark">${mark}</span></button>`;
+    }).join('');
+    const letters = it.order.map((oi, pos) => q.answer.includes(oi) ? LET[pos] : null).filter(Boolean).join(', ');
+    const fb = reveal ? `<div class="fb ${it.ok ? 'ok' : 'no'}" aria-live="polite"><span class="verdict">${it.ok ? 'Correct' : 'Not quite'} <span class="muted" style="font-size:14px;font-weight:500">· ${q.type === 'any' ? 'accepted' : 'answer'}: ${letters}</span></span>
+      ${q.explain ? `<p>${esc(q.explain)}</p>` : ''}${q.note ? `<p class="note">${esc(q.note)} The answer shown here was corrected.</p>` : ''}${q.flag === 'added' ? '<p class="note">Added answer: the original source had no marked answer for this question.</p>' : ''}</div>` : '';
+    let primary;
+    if (z.mode === 'practice') primary = it.done ? `<button class="btn primary" id="next" type="button">${z.i + 1 < total ? 'Next question' : 'See results'}</button>` : (multi ? `<button class="btn primary" id="check" type="button" ${it.pick.length ? '' : 'disabled'}>Check answer</button>` : '');
+    else primary = `<button class="btn primary" id="next" type="button" ${it.pick.length ? '' : 'disabled'}>${z.i + 1 < total ? 'Next question' : 'Finish exam'}</button>`;
+    view.innerHTML = `<section class="card narrow" aria-label="Question">
+      <div class="qtop"><div class="row"><span class="label">Question ${z.i + 1} of ${total}</span><span class="muted mono">${z.mode === 'practice' ? right + ' / ' + answered + ' correct' : 'Exam mode'}</span></div>
+        <div class="bar"><i style="width:${100 * (z.i + (it.done ? 1 : 0)) / total}%"></i></div>
+        <div class="meta">${q.code ? `<span class="tag">${esc(q.code)}</span>` : ''}<span>${esc(topicOf(q))}</span>${q.page ? `<span class="mono">Ref p. ${esc(q.page)}</span>` : ''}${q.khmer ? '<span class="badge warn">Translated from Khmer</span>' : ''}${multi ? '<span class="badge warn">Select all that apply</span>' : ''}</div></div>
+      <p class="stem">${esc(q.stem)}</p>
+      ${q.img && q.img.length ? `<div class="figs">${q.img.map(s => `<button type="button" data-zoom="${esc(MQ.imgUrl(s))}" aria-label="Enlarge image"><img src="${esc(MQ.imgUrl(s))}" alt="Image for question ${z.i + 1}" loading="lazy"></button>`).join('')}</div>` : ''}
+      <div class="opts" role="group" aria-label="Answers">${opts}</div>${fb}
+      <div class="actions"><button class="btn ghost" id="quit" type="button">End quiz</button><span class="muted" style="font-size:12.5px">Keys: ${LET.slice(0, q.options.length).split('').join(' ')} · Enter</span>${primary}</div></section>`;
+    view.querySelectorAll('.opt').forEach(b => b.onclick = () => choose(+b.dataset.oi));
+    view.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { const d = document.getElementById('zoom'); document.getElementById('zoomImg').src = b.dataset.zoom; try { d.showModal(); } catch { d.setAttribute('open', ''); } });
+    const nx = document.getElementById('next'); if (nx) nx.onclick = next; const ck = document.getElementById('check'); if (ck) ck.onclick = check;
+    document.getElementById('quit').onclick = () => finish(true);
+  }
+  function choose(oi) {
+    const z = S.quiz, it = z.items[z.i], q = Q(it.id); if (z.mode === 'practice' && it.done) return;
+    if (q.type === 'multi') it.pick = it.pick.includes(oi) ? it.pick.filter(x => x !== oi) : [...it.pick, oi]; else it.pick = [oi];
+    if (z.mode === 'practice' && q.type !== 'multi') { check(); return; } renderQuiz();
+  }
+  function check() { const z = S.quiz, it = z.items[z.i], q = Q(it.id); if (!it.pick.length || it.done) return; it.done = true; it.ok = isRight(q, it.pick); renderQuiz(); }
+  function next() {
+    const z = S.quiz, it = z.items[z.i], q = Q(it.id);
+    if (z.mode === 'exam') { if (!it.pick.length) return; if (!it.done) { it.done = true; it.ok = isRight(q, it.pick); } }
+    if (z.i + 1 < z.items.length) { z.i++; renderQuiz(); window.scrollTo({ top: 0 }); } else finish(false);
+  }
+  function finish(early) {
+    const z = S.quiz;
+    if (early && z.mode === 'exam') z.items.forEach(it => { if (it.pick.length && !it.done) { it.done = true; it.ok = isRight(Q(it.id), it.pick); } });
+    S.screen = 'results'; z.finished = true; renderResults(); window.scrollTo({ top: 0 });
+    const results = z.items.filter(x => x.done).map(x => ({ id: x.id, ok: !!x.ok }));
+    if (results.length) { // keep the local history current, then save online
+      for (const r of results) { const h = S.subj.history[r.id] || [0, 0, 0]; h[0]++; if (r.ok) { h[1]++; h[2] = 0; } else h[2] = 1; S.subj.history[r.id] = h; }
+      saveProgress({ sid: S.subj.subject.id, mode: z.mode, results });
+    }
+  }
+  async function saveProgress(p) {
+    try { await api('/progress', { method: 'POST', body: p }); api('/me').then(m => { S.me = m; }).catch(() => {}); }
+    catch (e) { if (e.offline) { const q = JSON.parse(MQ.store.get('mq_pending') || '[]'); q.push(p); MQ.store.set('mq_pending', JSON.stringify(q.slice(-20))); } }
+  }
+  async function flushPending() {
+    let q = []; try { q = JSON.parse(MQ.store.get('mq_pending') || '[]'); } catch {}
+    if (!q.length) return; MQ.store.set('mq_pending', '[]');
+    for (const p of q) await saveProgress(p);
+  }
+  function renderResults() {
+    const z = S.quiz, done = z.items.filter(x => x.done), right = done.filter(x => x.ok).length, wrong = done.filter(x => !x.ok), pct = done.length ? Math.round(100 * right / done.length) : 0;
+    const by = {}; for (const it of done) { const t = topicOf(Q(it.id)); by[t] = by[t] || [0, 0]; by[t][1]++; if (it.ok) by[t][0]++; }
+    const list = (S.showMissed ? wrong : done).map(it => {
+      const q = Q(it.id), L = oi => LET[it.order.indexOf(oi)];
+      return `<details><summary><span class="ic ${it.ok ? 'ok' : 'no'}">${it.ok ? '✓' : '✗'}</span><span class="sum">${esc(q.stem)}</span></summary><div class="body">
+        <p class="yours ${it.ok ? '' : 'no'}">Your answer: <b>${it.pick.map(oi => L(oi) + '. ' + esc(q.options[oi])).join(' · ')}</b></p>
+        ${it.ok ? '' : `<p class="ans">${q.type === 'any' ? 'Accepted' : 'Correct'}: <b>${q.answer.map(oi => L(oi) + '. ' + esc(q.options[oi])).join(' · ')}</b></p>`}
+        ${q.explain ? `<p class="muted">${esc(q.explain)}</p>` : ''}${q.note ? `<p class="note">${esc(q.note)}</p>` : ''}</div></details>`;
+    }).join('');
+    view.innerHTML = `<section class="card narrow"><span class="label">${z.mode === 'exam' ? 'Exam' : 'Practice'} results · ${esc(S.subj.subject.name)}</span>
+      <div class="score"><b>${right} / ${done.length}</b><span>${pct}%</span></div>
+      ${done.length < z.items.length ? `<p class="muted">You answered ${done.length} of ${z.items.length} questions.</p>` : ''}
+      <div class="mods">${Object.entries(by).map(([t, v]) => `<div class="mrow"><span>${esc(t)}</span><span class="val">${v[0]} / ${v[1]}</span><div class="bar"><i style="width:${100 * v[0] / v[1]}%"></i></div></div>`).join('')}</div>
+      <div class="actions"><button class="btn" id="toSetup" type="button">Change settings</button><span style="display:flex;gap:10px;flex-wrap:wrap">
+        ${wrong.length ? `<button class="btn" id="retry" type="button">Retry the ${wrong.length} I missed</button>` : ''}<button class="btn primary" id="again" type="button">New random quiz</button></span></div></section>
+      ${done.length ? `<section class="card narrow"><div class="row"><h2>Review</h2><label class="toggle"><input type="checkbox" id="mo" ${S.showMissed ? 'checked' : ''}> Missed only</label></div><div class="review">${list || '<p class="muted">No missed questions. Well done.</p>'}</div></section>` : ''}`;
+    document.getElementById('toSetup').onclick = () => { S.screen = null; renderSetup(); };
+    document.getElementById('again').onclick = () => startQuiz(shuffle(pool()).slice(0, S.pick.count === 0 ? pool().length : S.pick.count));
+    const rt = document.getElementById('retry'); if (rt) rt.onclick = () => startQuiz(shuffle(wrong.map(it => Q(it.id))));
+    const mo = document.getElementById('mo'); if (mo) mo.onchange = e => { S.showMissed = e.target.checked; renderResults(); };
+  }
+  document.addEventListener('keydown', e => {
+    if (S.screen !== 'quiz' || !S.quiz || S.quiz.finished || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.getElementById('zoom').open || /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) return;
+    const z = S.quiz, it = z.items[z.i], k = e.key.toUpperCase(); let pos = LET.indexOf(k); if (pos < 0 && /^[1-9]$/.test(k)) pos = +k - 1;
+    if (pos >= 0 && pos < it.order.length && k.length === 1) { e.preventDefault(); choose(it.order[pos]); return; }
+    if (e.key === 'Enter') { if (e.target && e.target.tagName === 'BUTTON' && e.target.id) return; e.preventDefault(); if (z.mode === 'practice' && !it.done) check(); else next(); }
+  });
+  document.getElementById('zoomClose').onclick = () => document.getElementById('zoom').close();
+
+  /* ---------- account, access and payment ---------- */
+  function payBlock() {
+    const p = S.cfg.payment || {}, rows = [['Bank', p.bank], ['Account name', p.accountName], ['Account number', p.accountNumber]].filter(r => r[1]);
+    if (!rows.length && !p.qr && !p.link && !p.instructions) return '<p class="muted">The host has not added payment details yet. Please contact the host.</p>';
+    return `<div class="stack">${rows.length ? `<dl class="pay">${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>` : ''}
+      ${p.qr ? `<img class="qr" src="${esc(MQ.imgUrl(p.qr))}" alt="Payment QR code">` : ''}
+      ${p.link ? `<p><a class="btn" href="${esc(p.link)}" target="_blank" rel="noopener">Message the host on ${esc(p.linkLabel || 'Telegram')}</a></p>` : ''}
+      ${p.instructions ? `<p style="white-space:pre-line">${esc(p.instructions)}</p>` : ''}</div>`;
+  }
+  function renderAccount() {
+    renderNav();
+    const { user, subjects, payments } = S.me, c = S.cfg;
+    const locked = subjects.filter(s => !s.access && !s.free), canAll = c.allPrice > 0;
+    const pre = S.unlock; S.unlock = null;
+    const accessRows = subjects.filter(s => s.access).map(s => `<tr><td>${esc(s.name)}</td><td>${esc(accessNote(s) || 'Open')}</td></tr>`).join('');
+    view.innerHTML = `
+    <section class="hero"><a href="#/" class="muted">← Library</a><h1>My account</h1></section>
+    <section class="card narrow"><h2>Profile</h2><dl class="pay"><dt>Name</dt><dd>${esc(user.name)}</dd><dt>Username</dt><dd>${esc(user.username)}</dd><dt>Role</dt><dd>${esc(user.role)}</dd></dl>
+      ${accessRows ? `<div class="tablewrap"><table><thead><tr><th>Your access</th><th>Status</th></tr></thead><tbody>${accessRows}</tbody></table></div>` : ''}</section>
+    <section class="card narrow" id="pay"><h2>Get access</h2>
+      ${locked.length || canAll ? `
+      <p class="muted">1. Choose what you want. 2. Pay using the details below. 3. ${STATIC ? 'Create your payment code and send it to the host.' : 'Send your payment for approval.'} The host will unlock it${STATIC ? ' after checking your payment' : ''}.</p>
+      <div class="stack gap6" id="items">${canAll ? `<label class="toggle"><input type="checkbox" value="all" data-price="${c.allPrice}"> <b>All subjects</b> <span class="muted">${money(c.allPrice, c.currency)}${c.allDays ? ' for ' + c.allDays + ' days' : ' · lifetime'}</span></label>` : ''}
+        ${locked.map(s => `<label class="toggle"><input type="checkbox" value="${esc(s.id)}" data-price="${s.price}" ${pre === s.id ? 'checked' : ''}> ${esc(s.name)} <span class="muted">${esc(priceText(s))}</span></label>`).join('')}</div>
+      <p><b>Total: <span id="total">${money(0, c.currency)}</span></b></p>
+      <h3>Payment details</h3>${payBlock()}
+      <form id="pf" class="stack" novalidate><div class="cols2"><div class="field"><label for="pm">How did you pay?</label><select id="pm"><option>ACLEDA</option><option>ABA</option><option>Wing</option><option>KHQR / Bakong</option><option>Bank transfer</option><option>Cash</option><option>Other</option></select></div>
+        <div class="field"><label for="pr">Transaction number or reference</label><input id="pr" maxlength="100"></div></div>
+        <div class="field"><label for="pn">Note (optional)</label><input id="pn" maxlength="300"></div><p class="err" id="perr" role="alert"></p><div><button class="btn primary big" id="psend" type="submit">${STATIC ? 'I have paid, create my payment code' : 'I have paid, send for approval'}</button></div></form>`
+      : '<p class="muted">You already have access to everything that is available. New quizzes will appear in your library.</p>'}
+      ${payments.length ? `<h3>Your payments</h3><div class="tablewrap"><table><thead><tr><th>Date</th><th>For</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>${payments.map(p => `<tr><td>${esc(fmtDate(p.t))}</td><td>${p.items === 'all' ? 'All subjects' : esc(p.items.map(id => (subjects.find(s => s.id === id) || { name: id }).name).join(', '))}</td><td class="num">${money(p.amount, p.currency)}</td><td><span class="badge ${p.status === 'approved' ? 'good' : p.status === 'rejected' ? 'bad' : 'warn'}">${esc(p.status)}</span></td></tr>`).join('')}</tbody></table></div>` : ''}</section>
+    <section class="card narrow"><h2>Change password</h2><form id="cf" class="stack" novalidate><div class="cols2"><div class="field"><label for="op">Current password</label><input id="op" type="password" autocomplete="current-password"></div><div class="field"><label for="np">New password</label><input id="np" type="password" autocomplete="new-password"></div></div>
+      <p class="err" id="cerr" role="alert"></p><div><button class="btn" type="submit">Change password</button></div></form></section>
+    ${user.role === 'admin' ? '' : '<section class="card narrow"><h2>Delete my account</h2><p class="muted">This removes your account and your progress. It cannot be undone.</p><div><button class="btn danger" id="del" type="button">Delete my account</button></div></section>'}`;
+    if (STATIC) { for (const id of ['cf', 'del']) { const el = document.getElementById(id); if (el) el.closest('section').remove(); } }
+    const items = document.getElementById('items');
+    if (items) {
+      const upd = () => { const t = [...items.querySelectorAll('input:checked')].reduce((a, i) => a + Number(i.dataset.price || 0), 0); document.getElementById('total').textContent = money(t, c.currency); };
+      items.addEventListener('change', upd); upd();
+      document.getElementById('pf').onsubmit = async e => {
+        e.preventDefault(); const err = document.getElementById('perr'), btn = document.getElementById('psend'); err.textContent = '';
+        const picked = [...items.querySelectorAll('input:checked')].map(i => i.value);
+        if (!picked.length) { err.textContent = 'Choose what you are paying for.'; return; }
+        btn.disabled = true;
+        try {
+          const r = await api('/payrequest', { method: 'POST', body: { items: picked.includes('all') ? 'all' : picked, method: document.getElementById('pm').value, ref: document.getElementById('pr').value, note: document.getElementById('pn').value } });
+          if (STATIC) { shareBox(document.getElementById('pf'), 'Send this payment code to the host', 'Copy it and send it to the host on Telegram, together with your receipt. After the host checks your payment, your subject is unlocked (sign out and in again if it does not appear).', r.message); return; }
+          S.me = await api('/me'); toast('Sent. The host will approve it soon.'); renderAccount();
+        } catch (ex) { err.textContent = ex.message; btn.disabled = false; }
+      };
+    }
+    const cfEl = document.getElementById('cf'); if (cfEl) cfEl.onsubmit = async e => {
+      e.preventDefault(); const err = document.getElementById('cerr'); err.textContent = '';
+      try { const r = await api('/password', { method: 'POST', body: { old: document.getElementById('op').value, new: document.getElementById('np').value } }); MQ.setToken(r.token); toast('Password changed'); e.target.reset(); }
+      catch (ex) { err.textContent = ex.message; }
+    };
+    const del = document.getElementById('del'); if (del) del.onclick = async () => { if (!confirm('Delete your account and all progress?')) return; try { await api('/me', { method: 'DELETE' }); signOut(); } catch (ex) { toast(ex.message); } };
+    if (pre) document.getElementById('pay').scrollIntoView();
+  }
+
+  /* ---------- routing and start ---------- */
+  function route() {
+    if (!S.cfg) return;
+    if (!S.me) return renderLanding();
+    const h = location.hash.replace(/^#\/?/, ''); S.screen = null; S.quiz = null;
+    if (h === 'account') return renderAccount();
+    if (h.startsWith('s/')) return openSubject(h.slice(2));
+    renderLibrary();
+  }
+  addEventListener('hashchange', route);
+  (async function boot() {
+    try { S.cfg = await api('/config'); MQ.applyConfig(S.cfg); }
+    catch (e) { view.innerHTML = '<section class="card"><p>The app could not load. Check your internet connection and reload.</p></section>'; return; }
+    if (MQ.getToken()) {
+      try { S.me = await api('/me'); MQ.store.set('mq_me', JSON.stringify(S.me)); flushPending(); }
+      catch (e) {
+        if (e.status === 401) { MQ.clearToken(); S.flash = e.message; }
+        else if (e.offline) { try { S.me = JSON.parse(MQ.store.get('mq_me') || 'null'); if (S.me) toast('Offline: showing your saved library'); } catch {} }
+      }
+    }
+    route();
+  })();
+})();

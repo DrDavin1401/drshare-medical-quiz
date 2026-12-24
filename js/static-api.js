@@ -1,0 +1,108 @@
+// Static mode (GitHub Pages): there is no server. The site is plain files.
+// Logins and paid subjects are opened in the browser with the person's own password (PBKDF2 + AES-GCM).
+(() => {
+  if (!window.MQ_STATIC) return;
+  const SES = 'mq_static_session', REQ = 'mq_myreq';
+  const b2u = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const err = (m, status, extra) => Object.assign(new Error(m), { status }, extra);
+  const okExp = e => e === 'never' || (typeof e === 'string' && Date.parse(e) > Date.now());
+  const json = (k, d) => { try { return JSON.parse(MQ.store.get(k) || 'null') ?? d; } catch { return d; } };
+  let siteCache = null;
+
+  async function load(p) {
+    let r;
+    try { r = await fetch(p, { cache: 'no-cache' }); } catch { throw err('No internet connection.', 0, { offline: true }); }
+    if (!r.ok) throw err('Could not load the app data. Please try again.', r.status);
+    return r.json();
+  }
+  async function site() { if (!siteCache) { siteCache = await load('data/site.json'); MQ.imgExt = siteCache.imgExt || {}; } return siteCache; }
+  MQ.imgUrl = id => 'img/' + id + '.' + ((MQ.imgExt || {})[id] || 'jpg');
+  MQ.staticLogout = () => MQ.store.del(SES);
+  MQ.staticGuest = () => { MQ.store.set(SES, JSON.stringify({ u: 'guest', name: 'Guest', guest: true, exp: {}, keys: {} })); MQ.setToken('static'); };
+
+  const sess = () => json(SES, null);
+  const progKey = u => 'mq_prog_' + u;
+  const prog = u => json(progKey(u), { subjects: {}, log: [] });
+  const access = (s, ses) => s.level === 'open' || (!!ses && !ses.guest && !!ses.keys[s.id] && (s.level === 'members' || okExp(ses.exp[s.id])));
+  const pubUser = ses => ({ username: ses.u, name: ses.name, role: ses.guest ? 'guest' : 'student', contact: '', access: { all: null, subjects: ses.exp || {} } });
+  const summary = doc => { const out = {}; for (const [sid, s] of Object.entries(doc.subjects || {})) { const hs = Object.values(s.h || {}); out[sid] = { seen: hs.length, correct: hs.filter(h => !h[2]).length, missed: hs.filter(h => h[2]).length }; } return out; };
+
+  async function key(raw, usage) { return crypto.subtle.importKey('raw', raw, usage === 'kdf' ? 'PBKDF2' : 'AES-GCM', false, usage === 'kdf' ? ['deriveKey', 'deriveBits'] : ['decrypt']); }
+  async function login(b) {
+    const un = String(b.username || '').trim().toLowerCase(), pw = String(b.password || '');
+    if (!un || !pw) throw err('Type your username and password.', 400);
+    const rec = (await load('data/accounts.json')).find(a => a.u === un);
+    const wrong = () => err('Wrong username or password.', 401);
+    if (!rec) { await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new Uint8Array(16), iterations: 150000, hash: 'SHA-256' }, await key(new TextEncoder().encode(pw), 'kdf'), 256); throw wrong(); }
+    const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b2u(rec.salt), iterations: rec.iter, hash: 'SHA-256' }, await key(new TextEncoder().encode(pw), 'kdf'), { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    let plain;
+    try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2u(rec.iv) }, k, b2u(rec.data)); } catch { throw wrong(); }
+    const p = JSON.parse(new TextDecoder().decode(plain));
+    const ses = { u: rec.u, name: p.name, exp: p.exp || {}, keys: p.keys || {}, made: p.made, rev: rec.rev };
+    MQ.store.set(SES, JSON.stringify(ses));
+    return { token: 'static', user: pubUser(ses) };
+  }
+  async function me() {
+    const ses = sess(); if (!ses) throw err('Please sign in.', 401);
+    if (!ses.guest) { // has the host changed this account since the person signed in?
+      try {
+        const rec = (await load('data/accounts.json')).find(a => a.u === ses.u);
+        if (!rec || rec.rev !== ses.rev) { MQ.store.del(SES); throw err(rec ? 'Your access was updated. Please sign in again.' : 'This account is no longer active.', 401); }
+      } catch (e) { if (e.status === 401) throw e; /* offline: keep going with the saved copy */ }
+    }
+    const st = await site(), doc = prog(ses.u);
+    const subjects = st.subjects.map(s => ({ ...s, published: true, access: access(s, ses) }));
+    const reqs = json(REQ + '_' + ses.u, []).map(r => ({ t: r.t, items: r.items, amount: r.amount, currency: st.currency,
+      status: (r.items === 'all' ? subjects.filter(s => s.level === 'paid') : subjects.filter(s => r.items.includes(s.id))).every(s => s.access) ? 'approved' : 'pending' }));
+    return { user: pubUser(ses), subjects, progress: summary(doc), log: (doc.log || []).slice(0, 15), payments: reqs };
+  }
+  async function subject(id) {
+    const ses = sess(); if (!ses) throw err('Please sign in.', 401);
+    const st = await site(), s = st.subjects.find(x => x.id === id);
+    if (!s) throw err('Subject not found.', 404);
+    if (!access(s, ses)) throw err('You do not have access to this subject yet.', 403);
+    const f = await load(`data/s/${id}.json`);
+    let questions;
+    if (f.open) questions = f.questions;
+    else {
+      try { questions = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2u(f.iv) }, await key(b2u(ses.keys[id]), 'aes'), b2u(f.data)))).questions; }
+      catch { throw err('This subject was updated. Please sign out and sign in again.', 403); }
+    }
+    return { subject: s, questions, history: (prog(ses.u).subjects[id] || {}).h || {} };
+  }
+  function progress(b) {
+    const ses = sess(); if (!ses) throw err('Please sign in.', 401);
+    const doc = prog(ses.u), sub = (doc.subjects[b.sid] = doc.subjects[b.sid] || { h: {} }); let ok = 0;
+    for (const r of b.results || []) { const h = sub.h[r.id] || [0, 0, 0]; h[0]++; if (r.ok) { h[1]++; h[2] = 0; ok++; } else h[2] = 1; sub.h[r.id] = h; }
+    doc.log = [{ t: new Date().toISOString(), sid: b.sid, mode: b.mode, ok, total: (b.results || []).length }, ...(doc.log || [])].slice(0, 100);
+    MQ.store.set(progKey(ses.u), JSON.stringify(doc)); return { ok: true };
+  }
+  const b64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  async function payrequest(b) {
+    const ses = sess(); if (!ses || ses.guest) throw err('Please sign in first.', 401);
+    const st = await site(), items = b.items;
+    const amount = items === 'all' ? st.allPrice : st.subjects.filter(s => items.includes(s.id)).reduce((a, s) => a + s.price, 0);
+    const t = new Date().toISOString();
+    const code = 'MQ1.' + b64u(JSON.stringify({ u: ses.u, items, m: b.method || '', r: b.ref || '', n: b.note || '', t }));
+    const names = items === 'all' ? 'All subjects' : st.subjects.filter(s => items.includes(s.id)).map(s => s.name).join(', ');
+    const list = json(REQ + '_' + ses.u, []); list.push({ t, items, amount }); MQ.store.set(REQ + '_' + ses.u, JSON.stringify(list.slice(-20)));
+    return { ok: true, code, message: `Hello, this is ${ses.name} (${ses.u}). I paid for: ${names}.\nMethod: ${b.method || '-'}  Reference: ${b.ref || '-'}\nPayment code: ${code}` };
+  }
+  async function request(b) {
+    const st = await site(), names = b.items === 'all' ? 'All subjects' : (st.subjects.filter(s => (b.items || []).includes(s.id)).map(s => s.name).join(', ') || 'not sure yet');
+    return { ok: true, message: `Hello, I would like access to ${st.appName}.\nName: ${b.name}\nContact: ${b.contact}\nInterested in: ${names}${b.note ? '\nMessage: ' + b.note : ''}` };
+  }
+
+  MQ.setStatic(async (path, opts = {}) => {
+    const m = opts.method || 'GET', b = opts.body || {};
+    if (m === 'GET' && path === '/config') return site();
+    if (m === 'POST' && path === '/login') return login(b);
+    if (m === 'GET' && path === '/me') return me();
+    let x;
+    if (m === 'GET' && (x = /^\/subject\/([a-z0-9-]+)$/.exec(path))) return subject(x[1]);
+    if (m === 'POST' && path === '/progress') return progress(b);
+    if (m === 'POST' && path === '/payrequest') return payrequest(b);
+    if (m === 'POST' && path === '/request') return request(b);
+    throw err('This is not available on the website. Please ask the host.', 400);
+  });
+})();

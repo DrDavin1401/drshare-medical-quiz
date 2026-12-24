@@ -158,3 +158,11 @@ dialog .dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wra
 .filecard .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .filecard .frow { display: flex; gap: 8px; flex-wrap: wrap; }
 .ftn { height: 56px; width: 42px; object-fit: cover; object-position: top; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-2); display: block; }
+/* exam clock (1 minute per question) */
+.clock { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.clock b { font-size: 15px; } .clock.low { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+.timeup { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--warn-bg); color: var(--warn); }
+
+/* answer label must not inherit the blue logo square (.mark) */
+.opt .mark { width: auto; height: auto; background: none; border-radius: 0; display: block; place-items: unset; }
+.opt .mark:empty { display: none; }

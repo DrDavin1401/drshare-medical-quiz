@@ -237,7 +237,8 @@
       ${topics.length > 1 ? `<div class="stack"><div class="row"><span class="label">Topics</span><button class="btn ghost sm" id="allT" type="button">${S.pick.topics.size === topics.length ? 'Clear all' : 'Select all'}</button></div>
         <div class="chips">${topics.map(t => `<button class="chip" type="button" data-topic="${esc(t)}" aria-pressed="${S.pick.topics.has(t)}">${esc(t)} <span class="mono">${counts[t]}</span></button>`).join('')}</div></div>` : ''}
       <div class="stack"><span class="label">Questions</span><div class="seg" role="group">${[10, 20, 40, 0].map(c => `<button type="button" data-count="${c}" aria-pressed="${S.pick.count === c}">${c || 'All'}</button>`).join('')}</div></div>
-      <div class="stack"><span class="label">Mode</span><div class="seg" role="group"><button type="button" data-mode="practice" aria-pressed="${S.pick.mode === 'practice'}">Practice · answer after each</button><button type="button" data-mode="exam" aria-pressed="${S.pick.mode === 'exam'}">Exam · answers at the end</button></div></div>
+      <div class="stack"><span class="label">Mode</span><div class="seg" role="group"><button type="button" data-mode="practice" aria-pressed="${S.pick.mode === 'practice'}">Practice · answer after each</button><button type="button" data-mode="exam" aria-pressed="${S.pick.mode === 'exam'}">Exam · answers at the end</button></div>
+        ${S.pick.mode === 'exam' ? `<span class="muted" style="font-size:13.5px">⏱ Timed: 1 minute per question${P.length ? ` (${n} minute${n === 1 ? '' : 's'} for ${n} question${n === 1 ? '' : 's'})` : ''}. When time ends, the exam closes and is marked.</span>` : ''}</div>
       <div class="stack"><span class="label">Draw from</span><div class="seg" role="group"><button type="button" data-source="all" aria-pressed="${S.pick.source === 'all'}">All</button><button type="button" data-source="new" aria-pressed="${S.pick.source === 'new'}" ${fresh ? '' : 'disabled'}>Not seen yet (${fresh})</button><button type="button" data-source="missed" aria-pressed="${S.pick.source === 'missed'}" ${missed ? '' : 'disabled'}>Missed before (${missed})</button></div></div>
       <label class="toggle"><input type="checkbox" id="shuf" ${S.pick.shuffle ? 'checked' : ''}> Shuffle the answer order</label>
       <div class="row"><span class="muted">${P.length ? `${n} random question${n === 1 ? '' : 's'} from a pool of ${P.length}` : 'No questions match these settings'}</span><button class="btn primary big" id="start" type="button" ${P.length ? '' : 'disabled'}>Start quiz</button></div>
@@ -254,8 +255,18 @@
 
   /* ---------- quiz ---------- */
   const Q = id => S.subj.questions.find(q => q.id === id);
+  /* Exam mode is timed: 1 minute per question, one clock for the whole exam. The clock counts down to a fixed end time, so it stays right even if the tab sleeps. */
+  const clockText = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60, p = n => String(n).padStart(2, '0'); return h ? `${h}:${p(m)}:${p(r)}` : `${p(m)}:${p(r)}`; };
+  function tickClock(z) {
+    if (S.quiz !== z || z.finished || S.screen !== 'quiz') { clearInterval(z.timer); return; }
+    const left = z.endsAt - Date.now(), el = document.getElementById('clock');
+    if (el) { el.textContent = clockText(left); el.parentElement.classList.toggle('low', left <= 60000); }
+    if (left <= 0) { clearInterval(z.timer); z.timeUp = true; finish(true); }
+  }
   function startQuiz(list) {
-    S.quiz = { mode: S.pick.mode, i: 0, items: list.map(q => ({ id: q.id, order: (S.pick.shuffle && !q.keepOrder) ? shuffle(q.options.map((_, i) => i)) : q.options.map((_, i) => i), pick: [], done: false, ok: null })) };
+    if (S.quiz && S.quiz.timer) clearInterval(S.quiz.timer);
+    const z = S.quiz = { mode: S.pick.mode, i: 0, items: list.map(q => ({ id: q.id, order: (S.pick.shuffle && !q.keepOrder) ? shuffle(q.options.map((_, i) => i)) : q.options.map((_, i) => i), pick: [], done: false, ok: null })) };
+    if (z.mode === 'exam') { z.minutes = z.items.length; z.endsAt = Date.now() + z.minutes * 60000; z.timer = setInterval(() => tickClock(z), 500); }
     S.screen = 'quiz'; renderQuiz(); window.scrollTo({ top: 0 });
   }
   const isRight = (q, pick) => !pick.length ? false : q.type === 'multi' ? pick.length === q.answer.length && pick.every(p => q.answer.includes(p)) : pick.length === 1 && q.answer.includes(pick[0]);
@@ -274,7 +285,7 @@
     if (z.mode === 'practice') primary = it.done ? `<button class="btn primary" id="next" type="button">${z.i + 1 < total ? 'Next question' : 'See results'}</button>` : (multi ? `<button class="btn primary" id="check" type="button" ${it.pick.length ? '' : 'disabled'}>Check answer</button>` : '');
     else primary = `<button class="btn primary" id="next" type="button" ${it.pick.length ? '' : 'disabled'}>${z.i + 1 < total ? 'Next question' : 'Finish exam'}</button>`;
     view.innerHTML = `<section class="card narrow" aria-label="Question">
-      <div class="qtop"><div class="row"><span class="label">Question ${z.i + 1} of ${total}</span><span class="muted mono">${z.mode === 'practice' ? right + ' / ' + answered + ' correct' : 'Exam mode'}</span></div>
+      <div class="qtop"><div class="row"><span class="label">Question ${z.i + 1} of ${total}</span>${z.mode === 'practice' ? `<span class="muted mono">${right} / ${answered} correct</span>` : `<span class="clock" role="timer" aria-label="Time left"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${clockText(z.endsAt - Date.now())}</b></span>`}</div>
         <div class="bar"><i style="width:${100 * (z.i + (it.done ? 1 : 0)) / total}%"></i></div>
         <div class="meta">${q.code ? `<span class="tag">${esc(q.code)}</span>` : ''}<span>${esc(topicOf(q))}</span>${q.page ? `<span class="mono">Ref p. ${esc(q.page)}</span>` : ''}${q.khmer ? '<span class="badge warn">Translated from Khmer</span>' : ''}${multi ? '<span class="badge warn">Select all that apply</span>' : ''}</div></div>
       <p class="stem">${esc(q.stem)}</p>
@@ -298,7 +309,7 @@
     if (z.i + 1 < z.items.length) { z.i++; renderQuiz(); window.scrollTo({ top: 0 }); } else finish(false);
   }
   function finish(early) {
-    const z = S.quiz;
+    const z = S.quiz; if (z.timer) clearInterval(z.timer);
     if (early && z.mode === 'exam') z.items.forEach(it => { if (it.pick.length && !it.done) { it.done = true; it.ok = isRight(Q(it.id), it.pick); } });
     S.screen = 'results'; z.finished = true; renderResults(); window.scrollTo({ top: 0 });
     const results = z.items.filter(x => x.done).map(x => ({ id: x.id, ok: !!x.ok }));
@@ -328,6 +339,7 @@
     }).join('');
     view.innerHTML = `<section class="card narrow"><span class="label">${z.mode === 'exam' ? 'Exam' : 'Practice'} results · ${esc(S.subj.subject.name)}</span>
       <div class="score"><b>${right} / ${done.length}</b><span>${pct}%</span></div>
+      ${z.timeUp ? `<p class="timeup"><b>Time is up.</b> Your ${z.minutes} minute${z.minutes === 1 ? '' : 's'} (1 minute per question) ended, so the exam was closed and marked.</p>` : ''}
       ${done.length < z.items.length ? `<p class="muted">You answered ${done.length} of ${z.items.length} questions.</p>` : ''}
       <div class="mods">${Object.entries(by).map(([t, v]) => `<div class="mrow"><span>${esc(t)}</span><span class="val">${v[0]} / ${v[1]}</span><div class="bar"><i style="width:${100 * v[0] / v[1]}%"></i></div></div>`).join('')}</div>
       <div class="actions"><button class="btn" id="toSetup" type="button">Change settings</button><span style="display:flex;gap:10px;flex-wrap:wrap">

@@ -101,3 +101,16 @@ const MQ = (() => {
     onAuthLost: fn => { onAuthLost = fn; },
   };
 })();
+
+/* Khmer text needs tall lines (stacked vowels and sub-letters). Any element whose own text holds Khmer letters gets class "kh"
+   (Kh Ang Midnight first, tall line spacing), also for screens drawn later. */
+(() => {
+  const KH = /[\u1780-\u17FF]/, SKIP = /^(SCRIPT|STYLE|TEXTAREA|OPTION)$/;
+  const mark = () => {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+    while ((n = w.nextNode())) { const p = n.parentElement; if (p && !p.classList.contains('kh') && !SKIP.test(p.tagName) && KH.test(n.nodeValue)) p.classList.add('kh'); }
+  };
+  let raf = 0; const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; mark(); }); };
+  const start = () => { mark(); new MutationObserver(later).observe(document.body, { childList: true, subtree: true, characterData: true }); };
+  document.body ? start() : document.addEventListener('DOMContentLoaded', start);
+})();

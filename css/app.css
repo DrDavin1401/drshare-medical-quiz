@@ -169,8 +169,11 @@ dialog .dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wra
 .opt .mark:empty { display: none; }
 
 /* welcome wish on the home screens (Khmer, Kh Ang Midnight) */
-.hero .wish { font-size: 22px; line-height: 1.7; font-weight: 600; color: var(--primary); margin-top: 10px; }
-@media (max-width: 640px) { .hero .wish { font-size: 20px; } }
+.hero p.sub.wish { font-size: 22px; line-height: 1.7; font-weight: 600; color: var(--primary); margin-top: 10px; }
+@media (max-width: 640px) { .hero p.sub.wish { font-size: 20px; } }
+/* Khmer anywhere (added automatically by common.js to any element that holds Khmer letters): tall lines so stacked marks never touch, wrap long words, never push the page sideways */
+.kh { overflow-wrap: anywhere; }
+h1.kh, h2.kh, h3.kh, h4.kh { line-height: 1.75; }
 
 /* real-exam tools: flag, question map, submit confirm */
 .xtools { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }

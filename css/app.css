@@ -210,3 +210,7 @@ dialog .dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wra
   :root:not([data-theme="light"]) .qcard .tag, :root:not([data-theme="light"]) .qcard .fb { background: var(--surface); }
   :root:not([data-theme="light"]) .qcard .opt:not(.good):not(.bad):not([aria-pressed="true"]) { background: var(--surface); }
   :root:not([data-theme="light"]) .qcard .meta, :root:not([data-theme="light"]) .qcard .muted { color: var(--muted); } }
+
+/* exam time bar: a countdown for the question and one for the whole exam */
+.timebar.exam { gap: 8px; padding: 6px 10px; } .timebar .tgrp { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.timebar.exam .clock { padding: 3px 10px; } .timebar.exam .muted { font-size: 12.5px; }

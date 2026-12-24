@@ -214,15 +214,19 @@
       if (e.offline && cached) { S.subj = cached; toast('Offline: using the saved copy'); }
       else { toast(e.message); location.hash = '#/'; return; }
     }
-    const pr = pref.get(); S.pick = { topics: null, count: pr.count ?? 20, mode: pr.mode || 'practice', source: 'all', shuffle: pr.shuffle ?? true, time: [30, 60, 90].includes(pr.time) ? pr.time : 0 };
+    const pr = pref.get(); S.pick = { topics: null, count: pr.count ?? 20, mode: pr.mode || 'practice', source: 'all', shuffle: pr.shuffle ?? true, time: [30, 60, 90].includes(pr.time) ? pr.time : 0,
+      qtime: pr.qtime === 0 ? 0 : (Number.isFinite(pr.qtime) && pr.qtime >= 10 && pr.qtime <= 600 ? Math.round(pr.qtime) : 60), qcustom: !!pr.qcustom && pr.qtime >= 10 }; // seconds for each question (default 1 minute, 0 = no timer)
     renderSetup();
   }
   const topicOf = q => q.topic || 'General';
+  const qtext = s => s % 60 === 0 ? `${s / 60} minute${s === 60 ? '' : 's'}` : `${s} seconds`;
+  const QT_PRESETS = [[30, '30 s'], [60, '1 min'], [120, '2 min'], [180, '3 min']];
   function pool() {
     const hist = S.subj.history || {}, topics = S.pick.topics;
     return S.subj.questions.filter(q => (!topics || topics.has(topicOf(q))) &&
       (S.pick.source === 'all' || (S.pick.source === 'new' && !hist[q.id]) || (S.pick.source === 'missed' && hist[q.id] && hist[q.id][2])));
   }
+  const qtNote = () => S.pick.qtime ? `⏱ A countdown of ${qtext(S.pick.qtime)} on every question. ${S.pick.mode === 'exam' ? 'When it ends you move on to the next question.' : 'When it ends the answer is shown and the question counts as missed.'}` : 'No countdown on each question.';
   function renderSetup() {
     renderNav();
     const { subject, questions, history } = S.subj, hist = history || {};
@@ -238,13 +242,22 @@
         <div class="chips">${topics.map(t => `<button class="chip" type="button" data-topic="${esc(t)}" aria-pressed="${S.pick.topics.has(t)}">${esc(t)} <span class="mono">${counts[t]}</span></button>`).join('')}</div></div>` : ''}
       <div class="stack"><span class="label">Questions</span><div class="seg" role="group">${[10, 20, 40, 0].map(c => `<button type="button" data-count="${c}" aria-pressed="${S.pick.count === c}">${c || 'All'}</button>`).join('')}</div></div>
       <div class="stack"><span class="label">Mode</span><div class="seg" role="group"><button type="button" data-mode="practice" aria-pressed="${S.pick.mode === 'practice'}">Practice · answer after each</button><button type="button" data-mode="exam" aria-pressed="${S.pick.mode === 'exam'}">Exam · answers at the end</button></div>
-        ${S.pick.mode === 'exam' ? `<span class="label" style="margin-top:6px">Exam time</span><div class="seg" role="group">${[[0, '1 min per question'], [30, '30 min'], [60, '60 min'], [90, '90 min']].map(([m, t]) => `<button type="button" data-time="${m}" aria-pressed="${S.pick.time === m}">${t}</button>`).join('')}</div>
-          <span class="muted" style="font-size:13.5px">⏱ ${P.length ? `${S.pick.time || n} minute${(S.pick.time || n) === 1 ? '' : 's'} for ${n} question${n === 1 ? '' : 's'}. ` : ''}Each question has its own 1 minute. Pass mark ${S.cfg.passMark || 50}%. When time ends, the exam closes and is marked.</span>` : ''}</div>
+        ${S.pick.mode === 'exam' ? `<span class="label" style="margin-top:6px">Total exam time</span><div class="seg" role="group">${[[0, '1 min per question'], [30, '30 min'], [60, '60 min'], [90, '90 min']].map(([m, t]) => `<button type="button" data-time="${m}" aria-pressed="${S.pick.time === m}">${t}</button>`).join('')}</div>
+          <span class="muted" style="font-size:13.5px">⏱ ${P.length ? `${S.pick.time || n} minute${(S.pick.time || n) === 1 ? '' : 's'} for ${n} question${n === 1 ? '' : 's'}. ` : ''}Pass mark ${S.cfg.passMark || 50}%. When time ends, the exam closes and is marked.</span>` : ''}</div>
+      <div class="stack"><span class="label">Time for each question</span><div class="seg" role="group">${QT_PRESETS.map(([s, t]) => `<button type="button" data-qt="${s}" aria-pressed="${!S.pick.qcustom && S.pick.qtime === s}">${t}</button>`).join('')}<button type="button" data-qt="c" aria-pressed="${!!S.pick.qcustom}">Your own</button><button type="button" data-qt="0" aria-pressed="${!S.pick.qcustom && S.pick.qtime === 0}">No timer</button></div>
+        ${S.pick.qcustom ? `<div class="field" style="max-width:240px"><label for="qtc">Seconds for each question (10 to 600)</label><input id="qtc" type="number" min="10" max="600" step="5" inputmode="numeric" value="${S.pick.qtime}"></div>` : ''}
+        <span class="muted" style="font-size:13.5px" id="qtnote">${qtNote()}</span></div>
       <div class="stack"><span class="label">Draw from</span><div class="seg" role="group"><button type="button" data-source="all" aria-pressed="${S.pick.source === 'all'}">All</button><button type="button" data-source="new" aria-pressed="${S.pick.source === 'new'}" ${fresh ? '' : 'disabled'}>Not seen yet (${fresh})</button><button type="button" data-source="missed" aria-pressed="${S.pick.source === 'missed'}" ${missed ? '' : 'disabled'}>Missed before (${missed})</button></div></div>
       <label class="toggle"><input type="checkbox" id="shuf" ${S.pick.shuffle ? 'checked' : ''}> Shuffle the answer order</label>
       <div class="row"><span class="muted">${P.length ? `${n} random question${n === 1 ? '' : 's'} from a pool of ${P.length}` : 'No questions match these settings'}</span><button class="btn primary big" id="start" type="button" ${P.length ? '' : 'disabled'}>Start quiz</button></div>
     </section>`;
-    const save = () => pref.set({ count: S.pick.count, mode: S.pick.mode, shuffle: S.pick.shuffle, time: S.pick.time });
+    const save = () => pref.set({ count: S.pick.count, mode: S.pick.mode, shuffle: S.pick.shuffle, time: S.pick.time, qtime: S.pick.qtime, qcustom: S.pick.qcustom });
+    view.querySelectorAll('[data-qt]').forEach(b => b.onclick = () => { const v = b.dataset.qt; if (v === 'c') { S.pick.qcustom = true; if (!(S.pick.qtime >= 10)) S.pick.qtime = 60; } else { S.pick.qcustom = false; S.pick.qtime = +v; } save(); renderSetup(); });
+    const qtc = document.getElementById('qtc');
+    if (qtc) { // typed seconds: no re-draw while typing, so the Start button never moves under the finger
+      qtc.oninput = () => { const v = Math.round(+qtc.value); if (v >= 10 && v <= 600) { S.pick.qtime = v; save(); } document.getElementById('qtnote').textContent = qtNote(); };
+      qtc.onchange = () => { const v = Math.min(600, Math.max(10, Math.round(+qtc.value) || 60)); qtc.value = v; S.pick.qtime = v; save(); document.getElementById('qtnote').textContent = qtNote(); };
+    }
     view.querySelectorAll('[data-time]').forEach(b => b.onclick = () => { S.pick.time = +b.dataset.time; save(); renderSetup(); });
     view.querySelectorAll('[data-topic]').forEach(b => b.onclick = () => { const t = b.dataset.topic; S.pick.topics.has(t) ? S.pick.topics.delete(t) : S.pick.topics.add(t); renderSetup(); });
     const all = document.getElementById('allT'); if (all) all.onclick = () => { S.pick.topics = S.pick.topics.size === topics.length ? new Set() : new Set(topics); renderSetup(); };
@@ -262,7 +275,7 @@
       <div class="facts"><div><b>${list.length}</b><span>question${list.length === 1 ? '' : 's'}</span></div><div><b>${mins}</b><span>minute${mins === 1 ? '' : 's'}</span></div><div><b>${pass}%</b><span>to pass (${need} correct)</span></div></div>
       <ul class="ruleslist">
         <li>There is <b>one clock</b> for the whole exam. It starts when you press <b>Start exam</b> and cannot be paused.</li>
-        <li>Each question also has its <b>own 1-minute countdown</b>. When it reaches 0:00 you are moved to the <b>next question</b> automatically. You can still come back from the question map.</li>
+        ${S.pick.qtime ? `<li>Each question also has its <b>own countdown of ${qtext(S.pick.qtime)}</b>. When it reaches 0:00 you are moved to the <b>next question</b> automatically. You can still come back from the question map.</li>` : ''}
         <li>You can go back, change answers, and flag questions for review with the <b>question map</b>.</li>
         <li>Nothing is marked until you <b>submit</b>. You see the right answers after you finish.</li>
         <li>Questions you leave <b>unanswered count as wrong</b>.</li>
@@ -277,27 +290,34 @@
   const Q = id => S.subj.questions.find(q => q.id === id);
   /* Exam mode is timed: 1 minute per question, one clock for the whole exam. The clock counts down to a fixed end time, so it stays right even if the tab sleeps. */
   const clockText = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60, p = n => String(n).padStart(2, '0'); return h ? `${h}:${p(m)}:${p(r)}` : `${p(m)}:${p(r)}`; };
-  /* Exam only: every question also has its own 1 minute. Time spent on a question is added up (going back continues what is left); when it runs out while the student is on it, the app moves on by itself. */
-  const QMS = 60000;
-  const qLeft = z => QMS - ((z.items[z.i].spent || 0) + (Date.now() - z.qAt));
-  const arrive = z => { z.qAt = Date.now(); z.qAuto = (z.items[z.i].spent || 0) < QMS; }; // no auto-move on a question whose minute is already used up
+  /* Every question can have its own countdown (z.qms; the student sets it, default 1 minute, 0 = none). Time spent on a question is added up (in an exam, going back continues what is left).
+     Exam: when it runs out while the student is on the question, the app moves on by itself. Practice: the answer is shown and the question counts as missed. */
+  const qLeft = z => z.qms - ((z.items[z.i].spent || 0) + (Date.now() - z.qAt));
+  const qRemain = z => { const it = z.items[z.i]; return z.mode !== 'exam' && it.done ? z.qms - (it.spent || 0) : qLeft(z); }; // practice: the clock stops once the question is answered
+  const arrive = z => { z.qAt = Date.now(); z.qAuto = (z.items[z.i].spent || 0) < z.qms; }; // no auto-move on a question whose time is already used up
   const leave = z => { const it = z.items[z.i]; it.spent = (it.spent || 0) + (Date.now() - z.qAt); };
   function tickClock(z) {
     if (S.quiz !== z || z.finished || S.screen !== 'quiz') { clearInterval(z.timer); return; }
     const el = document.getElementById('clock');
-    if (z.mode !== 'exam') { if (el) el.textContent = clockText(Math.floor((Date.now() - z.startedAt) / 1000) * 1000); return; } // practice: a stopwatch (time used), no limit
-    const left = z.endsAt - Date.now();
-    if (el) { el.textContent = clockText(left); el.parentElement.classList.toggle('low', left <= 60000); }
-    if (left <= 0) { clearInterval(z.timer); z.timeUp = true; finish(true); return; }
-    const ql = qLeft(z), qc = document.getElementById('qclock');
-    if (qc) { qc.textContent = clockText(Math.max(0, ql)); qc.parentElement.classList.toggle('low', ql <= 10000); }
-    if (z.qAuto && ql <= 0 && !z.confirming) { z.qAuto = false; if (z.i + 1 < z.items.length) { toast('Time for that question ended. Next question.'); goTo(z.i + 1); } }
+    if (z.mode === 'exam') {
+      const left = z.endsAt - Date.now();
+      if (el) { el.textContent = clockText(left); el.parentElement.classList.toggle('low', left <= 60000); }
+      if (left <= 0) { clearInterval(z.timer); z.timeUp = true; finish(true); return; }
+    } else if (el) el.textContent = clockText(Math.floor((Date.now() - z.startedAt) / 1000) * 1000); // practice: a stopwatch (time used), no limit
+    if (!z.qms) return;
+    const it = z.items[z.i], ql = qRemain(z), qc = document.getElementById('qclock');
+    if (qc) { qc.textContent = clockText(Math.max(0, ql)); qc.parentElement.classList.toggle('low', ql <= Math.min(10000, z.qms / 3)); }
+    if (!(z.qAuto && ql <= 0 && !z.confirming && !(z.mode !== 'exam' && it.done))) return;
+    z.qAuto = false;
+    if (z.mode === 'exam') { if (z.i + 1 < z.items.length) { toast('Time for that question ended. Next question.'); goTo(z.i + 1); } }
+    else { leave(z); it.done = true; it.timedOut = true; it.ok = isRight(Q(it.id), it.pick); toast('Time is up for this question.'); renderQuiz(); } // practice: show the answer, counts as missed unless the picked answer was already right
   }
   function startQuiz(list, standardTime) {
     if (S.quiz && S.quiz.timer) clearInterval(S.quiz.timer);
     const z = S.quiz = { mode: S.pick.mode, i: 0, items: list.map(q => ({ id: q.id, order: (S.pick.shuffle && !q.keepOrder) ? shuffle(q.options.map((_, i) => i)) : q.options.map((_, i) => i), pick: [], done: false, ok: null })) };
-    z.startedAt = Date.now();
-    if (z.mode === 'exam') { z.minutes = (!standardTime && S.pick.time) ? S.pick.time : z.items.length; z.endsAt = z.startedAt + z.minutes * 60000; arrive(z); }
+    z.startedAt = Date.now(); z.qms = (S.pick.qtime || 0) * 1000;
+    if (z.mode === 'exam') { z.minutes = (!standardTime && S.pick.time) ? S.pick.time : z.items.length; z.endsAt = z.startedAt + z.minutes * 60000; }
+    if (z.qms) arrive(z);
     z.timer = setInterval(() => tickClock(z), 500); // exam: countdown; practice: stopwatch
     S.screen = 'quiz'; renderQuiz(); window.scrollTo({ top: 0 });
   }
@@ -312,7 +332,7 @@
       return `<button type="button" class="opt ${cls}" data-oi="${oi}" aria-pressed="${sel}" ${reveal ? 'disabled' : ''}><span class="k">${LET[pos]}</span><span class="t">${esc(q.options[oi])}</span><span class="mark">${mark}</span></button>`;
     }).join('');
     const letters = it.order.map((oi, pos) => q.answer.includes(oi) ? LET[pos] : null).filter(Boolean).join(', ');
-    const fb = reveal ? `<div class="fb ${it.ok ? 'ok' : 'no'}" aria-live="polite"><span class="verdict">${it.ok ? 'Correct' : 'Not quite'} <span class="muted" style="font-size:14px;font-weight:500">· ${q.type === 'any' ? 'accepted' : 'answer'}: ${letters}</span></span>
+    const fb = reveal ? `<div class="fb ${it.ok ? 'ok' : 'no'}" aria-live="polite"><span class="verdict">${it.timedOut && !it.ok ? 'Time is up' : it.ok ? 'Correct' : 'Not quite'} <span class="muted" style="font-size:14px;font-weight:500">· ${q.type === 'any' ? 'accepted' : 'answer'}: ${letters}</span></span>
       ${q.explain ? `<p>${esc(q.explain)}</p>` : ''}${q.note ? `<p class="note">${esc(q.note)} The answer shown here was corrected.</p>` : ''}${q.flag === 'added' ? '<p class="note">Added answer: the original source had no marked answer for this question.</p>' : ''}</div>` : '';
     let primary;
     if (z.mode === 'practice') primary = it.done ? `<button class="btn primary" id="next" type="button">${z.i + 1 < total ? 'Next question' : 'See results'}</button>` : (multi ? `<button class="btn primary" id="check" type="button" ${it.pick.length ? '' : 'disabled'}>Check answer</button>` : '');
@@ -327,10 +347,12 @@
       <div class="legend muted"><span><i class="qn ans"></i> answered</span><span><i class="qn"></i> not answered</span><span><i class="qn flg"></i> flagged</span></div>
       <div class="actions"><span class="muted" style="font-size:12.5px">You can go back and change any answer until you submit.</span><button class="btn primary" id="finishx" type="button">Submit exam</button></div></section>` : '';
     /* the time bar is pinned under the top menu, so the time is always in view while scrolling */
-    const ql = exam ? qLeft(z) : 0;
-    const timebar = exam
-      ? `<div class="timebar exam" id="timebar"><span class="tgrp"><span class="muted">Question</span><span class="clock${ql <= 10000 ? ' low' : ''}" role="timer" aria-label="Time left for this question"><span aria-hidden="true">⏱</span> <b id="qclock" class="mono">${clockText(Math.max(0, ql))}</b></span></span><span class="tgrp"><span class="muted">Exam</span><span class="clock" role="timer" aria-label="Time left for the whole exam"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${clockText(z.endsAt - Date.now())}</b></span></span></div>`
-      : `<div class="timebar" id="timebar"><span class="muted">Time used</span><span class="clock watch" role="timer" aria-label="Time used"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${clockText(Math.floor((Date.now() - z.startedAt) / 1000) * 1000)}</b></span></div>`;
+    const ql = z.qms ? qRemain(z) : 0;
+    const qgrp = z.qms ? `<span class="tgrp"><span class="muted">Question</span><span class="clock${ql <= Math.min(10000, z.qms / 3) ? ' low' : ''}" role="timer" aria-label="Time left for this question"><span aria-hidden="true">⏱</span> <b id="qclock" class="mono">${clockText(Math.max(0, ql))}</b></span></span>` : '';
+    const tgrp = exam
+      ? `<span class="tgrp"><span class="muted">${z.qms ? 'Exam' : 'Time left'}</span><span class="clock" role="timer" aria-label="Time left for the whole exam"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${clockText(z.endsAt - Date.now())}</b></span></span>`
+      : `<span class="tgrp"><span class="muted">Time used</span><span class="clock watch" role="timer" aria-label="Time used"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${clockText(Math.floor((Date.now() - z.startedAt) / 1000) * 1000)}</b></span></span>`;
+    const timebar = `<div class="timebar${z.qms ? ' exam' : ''}" id="timebar">${qgrp}${tgrp}</div>`;
     view.innerHTML = `${timebar}${confirmBar}<section class="card narrow qcard" aria-label="Question">
       <div class="qtop"><div class="row"><span class="label">Question ${z.i + 1} of ${total}</span>${exam ? `<span class="muted mono">${answered} / ${total} answered</span>` : `<span class="muted mono">${right} / ${answered} correct</span>`}</div>
         <div class="bar"><i style="width:${100 * (exam ? answered : z.i + (it.done ? 1 : 0)) / total}%"></i></div>
@@ -358,11 +380,11 @@
     if (q.type === 'multi') it.pick = it.pick.includes(oi) ? it.pick.filter(x => x !== oi) : [...it.pick, oi]; else it.pick = [oi];
     if (z.mode === 'practice' && q.type !== 'multi') { check(); return; } renderQuiz();
   }
-  function check() { const z = S.quiz, it = z.items[z.i], q = Q(it.id); if (!it.pick.length || it.done) return; it.done = true; it.ok = isRight(q, it.pick); renderQuiz(); }
+  function check() { const z = S.quiz, it = z.items[z.i], q = Q(it.id); if (!it.pick.length || it.done) return; if (z.qms) leave(z); it.done = true; it.ok = isRight(q, it.pick); renderQuiz(); }
   function next() {
     const z = S.quiz;
     if (z.mode === 'exam') { if (z.i + 1 < z.items.length) goTo(z.i + 1); else { z.confirming = true; renderQuiz(); window.scrollTo({ top: 0 }); } return; } // exam: moving on never marks; the last question opens the submit step
-    if (z.i + 1 < z.items.length) { z.i++; renderQuiz(); window.scrollTo({ top: 0 }); } else finish(false);
+    if (z.i + 1 < z.items.length) { z.i++; if (z.qms) arrive(z); renderQuiz(); window.scrollTo({ top: 0 }); } else finish(false);
   }
   function finish(early) {
     const z = S.quiz; if (z.timer) clearInterval(z.timer);

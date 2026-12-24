@@ -234,3 +234,11 @@ dialog .dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wra
 .wres .wfr { font-weight: 600; }
 @media (max-width: 720px) { .wheelgrid { grid-template-columns: 1fr; gap: 18px; } .wres h3 { font-size: 22px; } .wheel text { font-size: 10.5px; } }
 @media (prefers-reduced-motion: reduce) { .wheel { transition: none !important; } }
+.wpick { display: flex; flex-direction: column; gap: 8px; }
+.wlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.wopt { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; cursor: pointer; font: inherit; min-width: 0; }
+.wopt .kh { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.wopt .wfr2 { font-size: 12px; color: var(--muted, #5b6b85); }
+.wopt:hover { border-color: var(--accent); background: var(--accent-soft); }
+.wopt[aria-pressed="true"] { border-color: var(--primary); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--primary); }
+@media (max-width: 720px) { .wlist { grid-template-columns: 1fr 1fr; } .wopt { padding: 7px 9px; } .wopt .kh { font-size: 14px; } }

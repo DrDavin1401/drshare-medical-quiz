@@ -135,13 +135,16 @@
     return `<section class="card wheelcard" aria-label="Specialty wheel"><div class="wheelhead"><h2><span class="kh" lang="km">កង់វិល</span> <span class="muted">· Specialty wheel</span></h2>
       <p class="muted">Spin the wheel to pick one of the ${SPEC.length} specialties, then practise its questions.</p></div>
       <div class="wheelgrid"><div class="wheelwrap"><div class="wpointer" aria-hidden="true"></div>${wheelSvg()}<button class="whub" id="spin" type="button" aria-label="Spin the wheel">SPIN</button></div>
-      <div class="wres" id="wres" aria-live="polite"></div></div></section>`;
+      <div class="wres" id="wres" aria-live="polite"></div></div>
+      <div class="wpick"><span class="label">Or choose a specialty yourself</span>
+        <div class="wlist" role="group" aria-label="Choose a specialty">${SPEC.map((s, i) => `<button class="wopt" type="button" data-pick="${i}" aria-pressed="false"><span class="kh" lang="km">${esc(s[0])}</span><span class="wfr2">${esc(s[2])}</span></button>`).join('')}</div></div></section>`;
   }
   function wireWheel() {
     const svg = view.querySelector('.wheel'), res = document.getElementById('wres'), hub = document.getElementById('spin'); if (!svg || !res || !hub) return;
     const n = SPEC.length, a = 360 / n, W = S.wheel || (S.wheel = { rot: 0, idx: -1, until: 0 });
-    const mark = i => { svg.querySelectorAll('.win').forEach(g => g.classList.remove('win')); const g = svg.querySelector(`[data-slice="${i}"]`); if (g) g.classList.add('win'); };
-    const hint = () => { res.innerHTML = '<p class="muted">Press <b>SPIN</b> and see which specialty you get.</p>'; };
+    const pickBtns = [...view.querySelectorAll('[data-pick]')];
+    const mark = i => { svg.querySelectorAll('.win').forEach(g => g.classList.remove('win')); const g = svg.querySelector(`[data-slice="${i}"]`); if (g) g.classList.add('win'); pickBtns.forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.pick === i))); };
+    const hint = () => { res.innerHTML = '<p class="muted">Press <b>SPIN</b> and see which specialty you get, or choose one from the list below the wheel.</p>'; };
     function show(i) {
       const sp = SPEC[i], m = sp[3], list = S.me ? S.me.subjects : (S.cfg.subjects || []), sub = m && list.find(x => x.id === m[0]);
       const guest = !S.me || S.me.user.role === 'guest', ok = sub && S.me && sub.access;
@@ -153,20 +156,24 @@
       const go = res.querySelector('[data-wprac]'); if (go) go.onclick = () => { S.preTopics = m[1]; location.hash = '#/s/' + sub.id; };
       const si = res.querySelector('[data-wsign]'); if (si) si.onclick = () => { if (S.me) signOut(); else window.scrollTo({ top: 0, behavior: 'smooth' }); };
       const un = res.querySelector('[data-wunlock]'); if (un) un.onclick = () => { S.unlock = m[0]; location.hash = '#/account'; };
-      res.querySelector('[data-wagain]').onclick = spin;
+      res.querySelector('[data-wagain]').onclick = () => spin();
     }
-    function spin() {
+    // spin(): random specialty; spin(i): the student chose specialty i from the list, so the wheel turns to it
+    function spin(pick) {
       if (Date.now() < W.until) return;
-      const i = crypto.getRandomValues(new Uint32Array(1))[0] % n, quick = matchMedia('(prefers-reduced-motion: reduce)').matches, dur = quick ? 900 : 5200;
+      const chosen = Number.isInteger(pick), i = chosen ? pick : crypto.getRandomValues(new Uint32Array(1))[0] % n, quick = matchMedia('(prefers-reduced-motion: reduce)').matches, dur = quick ? 900 : chosen ? 2400 : 5200;
       const cur = ((W.rot % 360) + 360) % 360, delta = (((-i * a - cur) % 360) + 360) % 360, jitter = (Math.random() - 0.5) * a * 0.7;
-      W.rot += (quick ? 360 : 360 * (5 + Math.floor(Math.random() * 3))) + delta + jitter; W.idx = i; W.until = Date.now() + dur + 150;
+      W.rot += (quick ? 360 : 360 * (chosen ? 1 + Math.floor(Math.random() * 2) : 5 + Math.floor(Math.random() * 3))) + delta + jitter; W.idx = i; W.until = Date.now() + dur + 150;
+      if (chosen) svg.scrollIntoView({ block: 'center', behavior: quick ? 'auto' : 'smooth' });
+      pickBtns.forEach(b => b.setAttribute('aria-pressed', 'false'));
       svg.querySelectorAll('.win').forEach(g => g.classList.remove('win')); res.innerHTML = '<p class="muted">Spinning…</p>'; hub.disabled = true;
       svg.style.transition = `transform ${dur}ms cubic-bezier(.12,.62,.1,1)`; svg.style.transform = `rotate(${W.rot}deg)`;
       setTimeout(() => { if (!document.body.contains(svg)) return; hub.disabled = false; mark(i); show(i); }, dur + 100);
     }
     svg.style.transition = 'none'; svg.style.transform = `rotate(${W.rot}deg)`;
     if (W.idx >= 0 && Date.now() >= W.until) { mark(W.idx); show(W.idx); } else if (W.idx >= 0) { W.until = 0; mark(W.idx); show(W.idx); } else hint();
-    hub.onclick = spin;
+    hub.onclick = () => spin();
+    pickBtns.forEach(b => b.onclick = () => spin(+b.dataset.pick));
   }
 
   /* ---------- landing: sign in, create account, request access ---------- */

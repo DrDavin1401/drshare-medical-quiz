@@ -123,13 +123,13 @@
     ['វិកលវិទ្យា', 'Psychiatrie', 'Psychiatrie', ['y2017', ['Psychiatry']]],
     ['សល្យសាស្ត្រប្រព័ន្ធទឹកម៉ូត្រ', 'Chirurgie Urologique', 'Urologie', ['des-examination-uhs', ['Surgery']]]
   ];
-  const WCOL = ['#2a7de1', '#0e8fa8', '#6a5be0', '#1d6fdc', '#0b6aa8', '#4a64d8'];
+  const wcol = i => `hsl(${(Math.round(i * 360 / SPEC.length) + 214) % 360} 64% 41%)`; // one colour per specialty, used on its slice, its list button and its result card
   const QUIZ_LABEL = { 'y2017': '2017 Questions', 'des-examination-uhs': 'DES quiz' };
   function wheelSvg() {
     const n = SPEC.length, a = 360 / n, R = 190, rad = d => d * Math.PI / 180, pt = d => [(200 + R * Math.sin(rad(d))).toFixed(2), (200 - R * Math.cos(rad(d))).toFixed(2)];
     const [x1, y1] = pt(-a / 2), [x2, y2] = pt(a / 2), slice = `M200 200L${x1} ${y1}A${R} ${R} 0 0 1 ${x2} ${y2}Z`, tx = 200 + R - 12;
     return `<svg class="wheel" viewBox="0 0 400 400" role="img" aria-label="Wheel of ${n} specialties"><circle cx="200" cy="200" r="197" fill="#0b2a63"/>${SPEC.map((s, i) =>
-      `<g data-slice="${i}" transform="rotate(${(i * a).toFixed(3)} 200 200)"><path d="${slice}" fill="${WCOL[i % WCOL.length]}" stroke="#fff" stroke-width="1.4"/><text x="${tx}" y="200" transform="rotate(-90 200 200)" dominant-baseline="central" font-size="11">${esc(s[2])}</text></g>`).join('')}</svg>`;
+      `<g data-slice="${i}" transform="rotate(${(i * a).toFixed(3)} 200 200)"><path d="${slice}" fill="${wcol(i)}" stroke="#fff" stroke-width="1.4"/><text x="${tx}" y="200" transform="rotate(-90 200 200)" dominant-baseline="central" font-size="11">${esc(s[2])}</text></g>`).join('')}</svg>`;
   }
   function wheelSection() {
     return `<section class="card wheelcard" aria-label="Specialty wheel"><div class="wheelhead"><h2><span class="kh" lang="km">កង់វិល</span> <span class="muted">· Specialty wheel</span></h2>
@@ -137,7 +137,7 @@
       <div class="wheelgrid"><div class="wheelwrap"><div class="wpointer" aria-hidden="true"></div>${wheelSvg()}<button class="whub" id="spin" type="button" aria-label="Spin the wheel">SPIN</button></div>
       <div class="wres" id="wres" aria-live="polite"></div></div>
       <div class="wpick"><span class="label">Or choose a specialty yourself</span>
-        <div class="wlist" role="group" aria-label="Choose a specialty">${SPEC.map((s, i) => `<button class="wopt" type="button" data-pick="${i}" aria-pressed="false"><span class="kh" lang="km">${esc(s[0])}</span><span class="wfr2">${esc(s[2])}</span></button>`).join('')}</div></div></section>`;
+        <div class="wlist" role="group" aria-label="Choose a specialty">${SPEC.map((s, i) => `<button class="wopt" type="button" data-pick="${i}" aria-pressed="false" style="--c:${wcol(i)}"><span class="wnum" aria-hidden="true">${i + 1}</span><span class="wtxt"><span class="kh" lang="km">${esc(s[0])}</span><span class="wfr2">${esc(s[2])}</span></span></button>`).join('')}</div></div></section>`;
   }
   function wireWheel() {
     const svg = view.querySelector('.wheel'), res = document.getElementById('wres'), hub = document.getElementById('spin'); if (!svg || !res || !hub) return;
@@ -152,6 +152,7 @@
       const act = !sub ? '<p class="muted">No questions for this specialty yet.</p>'
         : ok ? '<button class="btn primary" data-wprac type="button">Practise this specialty</button>'
         : guest ? '<button class="btn primary" data-wsign type="button">Sign in to practise</button>' : '<button class="btn primary" data-wunlock type="button">Get access</button>';
+      res.style.setProperty('--c', wcol(i));
       res.innerHTML = `<span class="label">Your specialty</span><h3 class="kh" lang="km">${esc(sp[0])}</h3><p class="wfr">${esc(sp[1])}</p>${close}<div class="row" style="justify-content:flex-start;gap:10px">${act}<button class="btn" data-wagain type="button">Spin again</button></div>`;
       const go = res.querySelector('[data-wprac]'); if (go) go.onclick = () => { S.preTopics = m[1]; location.hash = '#/s/' + sub.id; };
       const si = res.querySelector('[data-wsign]'); if (si) si.onclick = () => { if (S.me) signOut(); else window.scrollTo({ top: 0, behavior: 'smooth' }); };

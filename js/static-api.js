@@ -41,6 +41,18 @@
   const pubUser = ses => ({ username: ses.u, name: ses.name, role: ses.guest ? 'guest' : 'student', contact: '', access: { all: null, subjects: ses.exp || {} } });
   const summary = doc => { const out = {}; for (const [sid, s] of Object.entries(doc.subjects || {})) { const hs = Object.values(s.h || {}); out[sid] = { seen: hs.length, correct: hs.filter(h => !h[2]).length, missed: hs.filter(h => h[2]).length }; } return out; };
 
+  /* Device limit: the host's small counter service (a Google web app) remembers which devices use each account.
+     A plain-text POST is sent, so the browser makes no pre-flight request. Each device has a random id kept on that device only. */
+  const DEVK = 'mq_device_id'; let devChecked = 0;
+  const devId = () => { let d = MQ.store.get(DEVK); if (!/^[a-f0-9]{32}$/.test(d || '')) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); MQ.store.set(DEVK, d); } return d; };
+  const devLabel = () => { const ua = navigator.userAgent || '', os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad|iPod/i.test(ua) ? 'iPhone/iPad' : /Windows/i.test(ua) ? 'Windows' : /Mac OS/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : 'Other',
+    br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser'; return os + ' - ' + br; };
+  async function devCall(url, a, ses, ms) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms || 20000);
+    try { const r = await fetch(url, { method: 'POST', body: JSON.stringify({ a, u: ses.u, d: devId(), k: ses.dk, n: devLabel() }), signal: ctl.signal }); return await r.json(); }
+    finally { clearTimeout(t); }
+  }
+
   async function key(raw, usage) { return crypto.subtle.importKey('raw', raw, usage === 'kdf' ? 'PBKDF2' : 'AES-GCM', false, usage === 'kdf' ? ['deriveKey', 'deriveBits'] : ['decrypt']); }
   async function login(b) {
     const un = String(b.username || '').trim().toLowerCase(), pw = String(b.password || '');
@@ -52,7 +64,17 @@
     let plain;
     try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2u(rec.iv) }, k, b2u(rec.data)); } catch { throw wrong(); }
     const p = JSON.parse(new TextDecoder().decode(plain));
-    const ses = { u: rec.u, name: p.name, exp: p.exp || {}, keys: p.keys || {}, made: p.made, rev: rec.rev };
+    const ses = { u: rec.u, name: p.name, exp: p.exp || {}, keys: p.keys || {}, made: p.made, rev: rec.rev, dk: p.dk || '' };
+    const st = await site();
+    if (st.deviceUrl) { // device limit: this device must be allowed to use the account before the sign-in is kept
+      if (!ses.dk) throw err('The device check is not ready for this account yet. Please ask the host.', 403);
+      let r; try { r = await devCall(st.deviceUrl, 'reg', ses); } catch { throw err('Could not check your devices. Please check your internet and try again.', 503); }
+      if (!r || r.ok !== true) {
+        if (r && r.error === 'limit') throw err(`This account is already used on ${r.max || 3} devices, the most allowed. Sign in on one of those devices, or ask the host to reset your devices.`, 403);
+        throw err('Could not check your devices. Please try again in a moment.', 503);
+      }
+      devChecked = Date.now();
+    }
     MQ.store.set(SES, JSON.stringify(ses));
     return { token: 'static', user: pubUser(ses) };
   }
@@ -64,7 +86,18 @@
         if (!rec || rec.rev !== ses.rev) { MQ.store.del(SES); throw err(rec ? 'Your access was updated. Please sign in again.' : 'This account is no longer active.', 401); }
       } catch (e) { if (e.status === 401) throw e; /* offline: keep going with the saved copy */ }
     }
-    const st = await site(), doc = prog(ses.u);
+    const st = await site();
+    if (!ses.guest && st.deviceUrl) { // device limit: still allowed on this device? (an old sign-in without the device key must sign in again; offline or counter unreachable keeps working)
+      if (!ses.dk) { MQ.store.del(SES); throw err('Please sign in again to continue.', 401); }
+      if (Date.now() - devChecked > 300000) {
+        try {
+          const r = await devCall(st.deviceUrl, 'chk', ses, 8000);
+          if (r && r.ok === false && r.error === 'removed') { MQ.store.del(SES); throw err('This device was removed from your account. Please sign in again.', 401); }
+          if (r && r.ok) devChecked = Date.now();
+        } catch (e) { if (e.status === 401) throw e; }
+      }
+    }
+    const doc = prog(ses.u);
     const subjects = st.subjects.map(s => ({ ...s, published: true, access: access(s, ses) }));
     const reqs = json(REQ + '_' + ses.u, []).map(r => ({ t: r.t, items: r.items, amount: r.amount, currency: st.currency,
       status: (r.items === 'all' ? subjects.filter(s => s.level === 'paid') : subjects.filter(s => r.items.includes(s.id))).every(s => s.access) ? 'approved' : 'pending' }));

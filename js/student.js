@@ -104,9 +104,9 @@
   }
   function quizCards(subs) {
     return `<section class="stack"><h2>Quiz library</h2><div class="grid">${subs.map(s => `
-      <div class="card subject"><div class="head"><h3>${esc(s.name)}</h3><span class="badge ${s.free ? 'good' : ''}">${esc(priceText(s))}</span></div>
+      <div class="card subject"><div class="head"><h3>${esc(s.name)}</h3><span class="badge ${s.free ? 'good' : ''}">${esc(!s.open && s.free ? 'Free · sign in' : priceText(s))}</span></div>
       <p class="muted">${esc(s.desc)}</p><p class="mono muted">${s.qcount} questions${s.topics.length ? ' · ' + s.topics.length + ' topics' : ''}</p>
-      ${STATIC && s.open ? `<div><button class="btn primary" data-try type="button">Try it free</button></div>` : ''}</div>`).join('')}</div></section>`;
+      ${STATIC && s.open ? `<div><button class="btn primary" data-try type="button">Try it free</button></div>` : STATIC ? `<p class="muted" style="font-size:13px">Sign in with your account to practice this quiz.</p>` : ''}</div>`).join('')}</div></section>`;
   }
   function renderLanding(msg) {
     msg = msg || S.flash; S.flash = null;

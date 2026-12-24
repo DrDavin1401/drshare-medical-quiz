@@ -214,7 +214,7 @@
       if (e.offline && cached) { S.subj = cached; toast('Offline: using the saved copy'); }
       else { toast(e.message); location.hash = '#/'; return; }
     }
-    const pr = pref.get(); S.pick = { topics: null, count: pr.count ?? 20, mode: pr.mode || 'practice', source: 'all', shuffle: pr.shuffle ?? true };
+    const pr = pref.get(); S.pick = { topics: null, count: pr.count ?? 20, mode: pr.mode || 'practice', source: 'all', shuffle: pr.shuffle ?? true, time: [30, 60, 90].includes(pr.time) ? pr.time : 0 };
     renderSetup();
   }
   const topicOf = q => q.topic || 'General';
@@ -238,19 +238,38 @@
         <div class="chips">${topics.map(t => `<button class="chip" type="button" data-topic="${esc(t)}" aria-pressed="${S.pick.topics.has(t)}">${esc(t)} <span class="mono">${counts[t]}</span></button>`).join('')}</div></div>` : ''}
       <div class="stack"><span class="label">Questions</span><div class="seg" role="group">${[10, 20, 40, 0].map(c => `<button type="button" data-count="${c}" aria-pressed="${S.pick.count === c}">${c || 'All'}</button>`).join('')}</div></div>
       <div class="stack"><span class="label">Mode</span><div class="seg" role="group"><button type="button" data-mode="practice" aria-pressed="${S.pick.mode === 'practice'}">Practice · answer after each</button><button type="button" data-mode="exam" aria-pressed="${S.pick.mode === 'exam'}">Exam · answers at the end</button></div>
-        ${S.pick.mode === 'exam' ? `<span class="muted" style="font-size:13.5px">⏱ Timed: 1 minute per question${P.length ? ` (${n} minute${n === 1 ? '' : 's'} for ${n} question${n === 1 ? '' : 's'})` : ''}. When time ends, the exam closes and is marked.</span>` : ''}</div>
+        ${S.pick.mode === 'exam' ? `<span class="label" style="margin-top:6px">Exam time</span><div class="seg" role="group">${[[0, '1 min per question'], [30, '30 min'], [60, '60 min'], [90, '90 min']].map(([m, t]) => `<button type="button" data-time="${m}" aria-pressed="${S.pick.time === m}">${t}</button>`).join('')}</div>
+          <span class="muted" style="font-size:13.5px">⏱ ${P.length ? `${S.pick.time || n} minute${(S.pick.time || n) === 1 ? '' : 's'} for ${n} question${n === 1 ? '' : 's'}. ` : ''}Pass mark ${S.cfg.passMark || 50}%. When time ends, the exam closes and is marked.</span>` : ''}</div>
       <div class="stack"><span class="label">Draw from</span><div class="seg" role="group"><button type="button" data-source="all" aria-pressed="${S.pick.source === 'all'}">All</button><button type="button" data-source="new" aria-pressed="${S.pick.source === 'new'}" ${fresh ? '' : 'disabled'}>Not seen yet (${fresh})</button><button type="button" data-source="missed" aria-pressed="${S.pick.source === 'missed'}" ${missed ? '' : 'disabled'}>Missed before (${missed})</button></div></div>
       <label class="toggle"><input type="checkbox" id="shuf" ${S.pick.shuffle ? 'checked' : ''}> Shuffle the answer order</label>
       <div class="row"><span class="muted">${P.length ? `${n} random question${n === 1 ? '' : 's'} from a pool of ${P.length}` : 'No questions match these settings'}</span><button class="btn primary big" id="start" type="button" ${P.length ? '' : 'disabled'}>Start quiz</button></div>
     </section>`;
-    const save = () => pref.set({ count: S.pick.count, mode: S.pick.mode, shuffle: S.pick.shuffle });
+    const save = () => pref.set({ count: S.pick.count, mode: S.pick.mode, shuffle: S.pick.shuffle, time: S.pick.time });
+    view.querySelectorAll('[data-time]').forEach(b => b.onclick = () => { S.pick.time = +b.dataset.time; save(); renderSetup(); });
     view.querySelectorAll('[data-topic]').forEach(b => b.onclick = () => { const t = b.dataset.topic; S.pick.topics.has(t) ? S.pick.topics.delete(t) : S.pick.topics.add(t); renderSetup(); });
     const all = document.getElementById('allT'); if (all) all.onclick = () => { S.pick.topics = S.pick.topics.size === topics.length ? new Set() : new Set(topics); renderSetup(); };
     view.querySelectorAll('[data-count]').forEach(b => b.onclick = () => { S.pick.count = +b.dataset.count; save(); renderSetup(); });
     view.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.pick.mode = b.dataset.mode; save(); renderSetup(); });
     view.querySelectorAll('[data-source]').forEach(b => b.onclick = () => { S.pick.source = b.dataset.source; renderSetup(); });
     document.getElementById('shuf').onchange = e => { S.pick.shuffle = e.target.checked; save(); };
-    document.getElementById('start').onclick = () => startQuiz(shuffle(P).slice(0, S.pick.count === 0 ? P.length : S.pick.count));
+    document.getElementById('start').onclick = () => { const list = shuffle(P).slice(0, S.pick.count === 0 ? P.length : S.pick.count); if (S.pick.mode === 'exam') showRules(list); else startQuiz(list); };
+  }
+  /* exam rules page: shown before every exam starts; the clock only starts when the student presses Start */
+  function showRules(list) {
+    S.screen = 'rules'; renderNav();
+    const mins = S.pick.time || list.length, pass = S.cfg.passMark || 50, need = Math.ceil(list.length * pass / 100);
+    view.innerHTML = `<section class="card narrow rules"><span class="label">Exam rules</span><h1 style="margin:0">${esc(S.subj.subject.name)}</h1>
+      <div class="facts"><div><b>${list.length}</b><span>question${list.length === 1 ? '' : 's'}</span></div><div><b>${mins}</b><span>minute${mins === 1 ? '' : 's'}</span></div><div><b>${pass}%</b><span>to pass (${need} correct)</span></div></div>
+      <ul class="ruleslist">
+        <li>There is <b>one clock</b> for the whole exam. It starts when you press <b>Start exam</b> and cannot be paused.</li>
+        <li>You can go back, change answers, and flag questions for review with the <b>question map</b>.</li>
+        <li>Nothing is marked until you <b>submit</b>. You see the right answers after you finish.</li>
+        <li>Questions you leave <b>unanswered count as wrong</b>.</li>
+        <li>When the time ends, the exam <b>closes and is marked automatically</b>.</li></ul>
+      <div class="actions"><button class="btn" id="rback" type="button">Back</button><button class="btn primary big" id="rstart" type="button">Start exam</button></div></section>`;
+    document.getElementById('rback').onclick = () => { S.screen = null; renderSetup(); };
+    document.getElementById('rstart').onclick = () => startQuiz(list);
+    window.scrollTo({ top: 0 });
   }
 
   /* ---------- quiz ---------- */
@@ -265,11 +284,11 @@
     if (el) { el.textContent = clockText(left); el.parentElement.classList.toggle('low', left <= 60000); }
     if (left <= 0) { clearInterval(z.timer); z.timeUp = true; finish(true); }
   }
-  function startQuiz(list) {
+  function startQuiz(list, standardTime) {
     if (S.quiz && S.quiz.timer) clearInterval(S.quiz.timer);
     const z = S.quiz = { mode: S.pick.mode, i: 0, items: list.map(q => ({ id: q.id, order: (S.pick.shuffle && !q.keepOrder) ? shuffle(q.options.map((_, i) => i)) : q.options.map((_, i) => i), pick: [], done: false, ok: null })) };
     z.startedAt = Date.now();
-    if (z.mode === 'exam') { z.minutes = z.items.length; z.endsAt = z.startedAt + z.minutes * 60000; }
+    if (z.mode === 'exam') { z.minutes = (!standardTime && S.pick.time) ? S.pick.time : z.items.length; z.endsAt = z.startedAt + z.minutes * 60000; }
     z.timer = setInterval(() => tickClock(z), 500); // exam: countdown; practice: stopwatch
     S.screen = 'quiz'; renderQuiz(); window.scrollTo({ top: 0 });
   }
@@ -300,7 +319,7 @@
       <div class="actions"><span class="muted" style="font-size:12.5px">You can go back and change any answer until you submit.</span><button class="btn primary" id="finishx" type="button">Submit exam</button></div></section>` : '';
     /* the time bar is pinned under the top menu, so the time is always in view while scrolling */
     const timebar = `<div class="timebar" id="timebar"><span class="muted">${exam ? 'Time left' : 'Time used'}</span><span class="clock${exam ? '' : ' watch'}" role="timer" aria-label="${exam ? 'Time left' : 'Time used'}"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${exam ? clockText(z.endsAt - Date.now()) : clockText(Math.floor((Date.now() - z.startedAt) / 1000) * 1000)}</b></span></div>`;
-    view.innerHTML = `${timebar}${confirmBar}<section class="card narrow" aria-label="Question">
+    view.innerHTML = `${timebar}${confirmBar}<section class="card narrow qcard" aria-label="Question">
       <div class="qtop"><div class="row"><span class="label">Question ${z.i + 1} of ${total}</span>${exam ? `<span class="muted mono">${answered} / ${total} answered</span>` : `<span class="muted mono">${right} / ${answered} correct</span>`}</div>
         <div class="bar"><i style="width:${100 * (exam ? answered : z.i + (it.done ? 1 : 0)) / total}%"></i></div>
         <div class="meta">${q.code ? `<span class="tag">${esc(q.code)}</span>` : ''}<span>${esc(topicOf(q))}</span>${q.page ? `<span class="mono">Ref p. ${esc(q.page)}</span>` : ''}${q.khmer ? '<span class="badge warn">Translated from Khmer</span>' : ''}${multi ? '<span class="badge warn">Select all that apply</span>' : ''}</div></div>
@@ -365,7 +384,8 @@
     }).join('');
     view.innerHTML = `<section class="card narrow"><span class="label">${z.mode === 'exam' ? 'Exam' : 'Practice'} results · ${esc(S.subj.subject.name)}</span>
       <div class="score"><b>${right} / ${done.length}</b><span>${pct}%</span></div>
-      ${z.timeUp ? `<p class="timeup"><b>Time is up.</b> Your ${z.minutes} minute${z.minutes === 1 ? '' : 's'} (1 minute per question) ended, so the exam was closed and marked.</p>` : ''}
+      ${z.mode === 'exam' ? (() => { const pm = S.cfg.passMark || 50, ok = done.length && right * 100 >= pm * done.length; return `<div class="verdictbar ${ok ? 'pass' : 'fail'}" role="status"><b>${ok ? 'PASSED' : 'FAILED'}</b><span>Score ${pct}% · pass mark ${pm}%</span></div>`; })() : ''}
+      ${z.timeUp ? `<p class="timeup"><b>Time is up.</b> Your ${z.minutes} minute${z.minutes === 1 ? '' : 's'} ended, so the exam was closed and marked.</p>` : ''}
       ${z.mode === 'exam' ? `<p class="muted">You answered ${done.filter(x => x.pick.length).length} of ${z.items.length} questions${done.some(x => !x.pick.length) ? '; unanswered questions count as wrong' : ''}. Time used: <b class="mono">${clockText(Math.min(z.finishedAt, z.endsAt) - z.startedAt)}</b> of <span class="mono">${clockText(z.minutes * 60000)}</span>.</p>`
         : `<p class="muted">${done.length < z.items.length ? `You answered ${done.length} of ${z.items.length} questions. ` : ''}Time used: <b class="mono">${clockText(Math.floor((z.finishedAt - z.startedAt) / 1000) * 1000)}</b>.</p>`}
       <div class="mods">${Object.entries(by).map(([t, v]) => `<div class="mrow"><span>${esc(t)}</span><span class="val">${v[0]} / ${v[1]}</span><div class="bar"><i style="width:${100 * v[0] / v[1]}%"></i></div></div>`).join('')}</div>
@@ -373,8 +393,8 @@
         ${wrong.length ? `<button class="btn" id="retry" type="button">Retry the ${wrong.length} I missed</button>` : ''}<button class="btn primary" id="again" type="button">New random quiz</button></span></div></section>
       ${done.length ? `<section class="card narrow"><div class="row"><h2>Review</h2><label class="toggle"><input type="checkbox" id="mo" ${S.showMissed ? 'checked' : ''}> Missed only</label></div><div class="review">${list || '<p class="muted">No missed questions. Well done.</p>'}</div></section>` : ''}`;
     document.getElementById('toSetup').onclick = () => { S.screen = null; renderSetup(); };
-    document.getElementById('again').onclick = () => startQuiz(shuffle(pool()).slice(0, S.pick.count === 0 ? pool().length : S.pick.count));
-    const rt = document.getElementById('retry'); if (rt) rt.onclick = () => startQuiz(shuffle(wrong.map(it => Q(it.id))));
+    document.getElementById('again').onclick = () => { const l = shuffle(pool()).slice(0, S.pick.count === 0 ? pool().length : S.pick.count); if (z.mode === 'exam') showRules(l); else startQuiz(l); };
+    const rt = document.getElementById('retry'); if (rt) rt.onclick = () => startQuiz(shuffle(wrong.map(it => Q(it.id))), true); // a retry always gets 1 minute per question
     const mo = document.getElementById('mo'); if (mo) mo.onchange = e => { S.showMissed = e.target.checked; renderResults(); };
   }
   document.addEventListener('keydown', e => {

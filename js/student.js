@@ -116,7 +116,7 @@
     view.innerHTML = `
     <section class="hero"><span class="label">Medical exam practice</span><h1>${esc(c.appName)}</h1>
       <p class="sub">${esc(c.tagline)}</p><span class="host"><span class="label" style="color:inherit">Host</span> <b>${esc(c.hostName)}</b></span>
-      ${c.welcome ? `<p class="sub">${esc(c.welcome)}</p>` : ''}</section>
+      ${c.welcome ? `<p class="sub wish">${esc(c.welcome)}</p>` : ''}</section>
     <section class="card narrow" style="max-width:520px" aria-label="Account">
       <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>
       <div id="authBody"></div></section>
@@ -183,7 +183,7 @@
     renderNav();
     const { user, subjects, progress, log } = S.me;
     view.innerHTML = `
-    <section class="hero"><span class="label">Library</span><h1>Hello, ${esc(firstName(user.name))}</h1><p class="sub">${esc(S.cfg.welcome || S.cfg.tagline)}</p></section>
+    <section class="hero"><span class="label">Library</span><h1>Hello, ${esc(firstName(user.name))}</h1><p class="sub${S.cfg.welcome ? ' wish' : ''}">${esc(S.cfg.welcome || S.cfg.tagline)}</p></section>
     ${subjects.length ? `<div class="grid">${subjects.map(s => {
       const p = progress[s.id] || { seen: 0, correct: 0, missed: 0 }, pct = s.qcount ? Math.round(100 * p.seen / s.qcount) : 0, note = accessNote(s);
       return `<div class="card subject"><div class="head"><h3>${esc(s.name)}</h3>${s.access ? `<span class="badge ${s.free ? 'good' : ''}">${esc(note || 'Open')}</span>` : '<span class="badge warn">Locked</span>'}</div>

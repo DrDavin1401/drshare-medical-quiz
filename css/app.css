@@ -166,3 +166,7 @@ dialog .dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wra
 /* answer label must not inherit the blue logo square (.mark) */
 .opt .mark { width: auto; height: auto; background: none; border-radius: 0; display: block; place-items: unset; }
 .opt .mark:empty { display: none; }
+
+/* welcome wish on the home screens (Khmer, Kh Ang Theara) */
+.hero .wish { font-size: 22px; line-height: 1.7; font-weight: 600; color: var(--primary); margin-top: 10px; }
+@media (max-width: 640px) { .hero .wish { font-size: 20px; } }

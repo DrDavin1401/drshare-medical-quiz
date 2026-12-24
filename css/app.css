@@ -1,5 +1,5 @@
-/* Dr.Share Medical Quiz: shared styles. Professional blue; Khmer text uses Kh Ang Theara. */
-@font-face { font-family: "Kh Ang Theara"; src: url("../fonts/KhAngTheara.ttf") format("truetype"); font-display: swap; unicode-range: U+1780-17FF, U+19E0-19FF, U+200B-200D; }
+/* Dr.Share Medical Quiz: shared styles. Professional blue; Khmer text uses Kh Ang Midnight. */
+@font-face { font-family: "Kh Ang Midnight"; src: url("../fonts/KhAngMidnight.otf") format("opentype"); font-weight: 100 900; font-display: swap; unicode-range: U+1780-17FF, U+19E0-19FF, U+200B-200D; }
 
 :root {
   --accent-base: #1d5fd1;
@@ -9,8 +9,8 @@
   --accent-soft: color-mix(in srgb, var(--accent-base) 11%, var(--surface));
   --accent-line: color-mix(in srgb, var(--accent-base) 35%, var(--surface));
   --good: #157a46; --good-bg: #e0f3e8; --bad: #b3322a; --bad-bg: #fbe6e3; --warn: #8a5a0b; --warn-bg: #fbefd5;
-  --font-display: "Space Grotesk", "Kh Ang Theara", "Segoe UI", system-ui, sans-serif;
-  --font-body: "Inter", "Kh Ang Theara", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Kh Ang Midnight", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Kh Ang Midnight", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
   --radius: 12px; --shadow: 0 1px 2px rgba(15, 31, 58, .06), 0 6px 20px rgba(15, 31, 58, .05);
   color-scheme: light;
@@ -140,7 +140,7 @@ dialog .dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wra
 .review .ic { font-weight: 700; } .review .ic.ok { color: var(--good); } .review .ic.no { color: var(--bad); }
 .review .sum { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .review details[open] .sum { display: block; }
 .review .body { padding: 0 14px 14px 46px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; } .review .ans b { color: var(--good); } .review .yours.no b { color: var(--bad); }
-.kh, :lang(km) { font-family: "Kh Ang Theara", var(--font-body); line-height: 1.9; }
+.kh, :lang(km) { font-family: "Kh Ang Midnight", var(--font-body); line-height: 1.9; }
 .topnav a, .topnav button { white-space: nowrap; }
 @media (max-width: 760px) { .topbar-in { flex-wrap: wrap; row-gap: 4px; } .topnav { margin-left: 0; width: 100%; overflow-x: auto; } }
 @media (max-width: 640px) { .card { padding: 16px; } .subject .qcover { margin: -16px -16px 2px; } .brand small { display: none; } .topnav a, .topnav button { padding: 8px 9px; } .seg button { padding: 8px 12px; } .pay { grid-template-columns: 1fr; } }
@@ -168,7 +168,7 @@ dialog .dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wra
 .opt .mark { width: auto; height: auto; background: none; border-radius: 0; display: block; place-items: unset; }
 .opt .mark:empty { display: none; }
 
-/* welcome wish on the home screens (Khmer, Kh Ang Theara) */
+/* welcome wish on the home screens (Khmer, Kh Ang Midnight) */
 .hero .wish { font-size: 22px; line-height: 1.7; font-weight: 600; color: var(--primary); margin-top: 10px; }
 @media (max-width: 640px) { .hero .wish { font-size: 20px; } }
 

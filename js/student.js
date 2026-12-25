@@ -69,7 +69,7 @@
     if (!S.me) { nav.innerHTML = ''; return; }
     const h = location.hash;
     if (S.me.user.role === 'guest') { nav.innerHTML = '<a href="#/" class="on">Library</a><button type="button" id="signout">Sign in</button>'; document.getElementById('signout').onclick = signOut; return; }
-    nav.innerHTML = `<a href="#/" class="${!h || h === '#/' || h.startsWith('#/s/') ? 'on' : ''}">Library</a><a href="#/progress" class="${h === '#/progress' ? 'on' : ''}">Progress</a><a href="#/account" class="${h === '#/account' ? 'on' : ''}">Account</a>` +
+    nav.innerHTML = `<a href="#/" class="${!h || h === '#/' || h.startsWith('#/s/') ? 'on' : ''}">Library</a><a href="#/progress" class="${h === '#/progress' ? 'on' : ''}">Progress</a><a href="#/notes" class="${h === '#/notes' ? 'on' : ''}">Notes</a><a href="#/account" class="${h === '#/account' ? 'on' : ''}">Account</a>` +
       (S.me.user.role === 'admin' ? '<a href="/admin.html">Admin</a>' : '') + '<button type="button" id="signout">Sign out</button>';
     document.getElementById('signout').onclick = signOut;
   }
@@ -325,16 +325,40 @@
     const have = new Set((S.subj.questions || []).map(q => q.topic || 'General')), preSet = pre && pre.filter(t => have.has(t)).length ? new Set(pre.filter(t => have.has(t))) : null;
     const pr = pref.get(); S.pick = { topics: preSet, count: pr.count ?? 20, mode: pr.mode || 'practice', source: 'all', shuffle: pr.shuffle ?? true, time: [30, 60, 90].includes(pr.time) ? pr.time : 0,
       qtime: pr.qtime === 0 ? 0 : (Number.isFinite(pr.qtime) && pr.qtime >= 10 && pr.qtime <= 600 ? Math.round(pr.qtime) : 60), qcustom: !!pr.qcustom && pr.qtime >= 10 }; // seconds for each question (default 1 minute, 0 = no timer)
+    if (S.preSource) { S.pick.source = S.preSource; S.pick.count = 0; S.preSource = null; } // "Practise my notes" from the Notes page
     if (real) return startReal();
     renderSetup();
   }
   const topicOf = q => q.topic || 'General';
+  /* ---------- my notes: a private note on any question, kept on this device for this student ---------- */
+  const notesKey = () => 'mq_notes_' + ((S.me && S.me.user && (S.me.user.username || S.me.user.name)) || 'x');
+  const loadNotes = () => { try { return JSON.parse(MQ.store.get(notesKey()) || '{}') || {}; } catch { return {}; } };
+  const nk = (sid, id) => sid + '|' + id;
+  const canNote = () => !!(S.me && S.me.user.role !== 'guest');
+  const getNote = (sid, id) => (loadNotes()[nk(sid, id)] || {}).t || '';
+  function putNote(sid, q, text) {
+    const all = loadNotes(), k = nk(sid, q.id), t = String(text || '').slice(0, 2000);
+    if (!t.trim()) delete all[k]; else all[k] = { t, s: String(q.stem).replace(/\s+/g, ' ').trim().slice(0, 170), p: topicOf(q), a: new Date().toISOString() };
+    MQ.store.set(notesKey(), JSON.stringify(all));
+  }
+  const noteBox = (sid, q) => canNote() ? `<div class="notebox"><label for="nt-${q.id}">✎ My note <span class="muted">(only you can see it · saved on this device)</span></label><textarea id="nt-${q.id}" data-note="${q.id}" maxlength="2000" rows="3" placeholder="Write what you want to remember…">${esc(getNote(sid, q.id))}</textarea><span class="muted saved" aria-live="polite"></span></div>` : '';
+  const mnemBox = q => q.mnemonic ? `<div class="mnem"><span class="mnem-h">🧠 Memory tip</span><p>${esc(q.mnemonic)}</p></div>` : '';
+  function wireNotes(root, sid) {
+    root.querySelectorAll('textarea[data-note]').forEach(ta => {
+      const q = Q(+ta.dataset.note), saved = ta.parentElement.querySelector('.saved'); let tm;
+      if (!q) return;
+      const save = () => { clearTimeout(tm); putNote(sid, q, ta.value); saved.textContent = ta.value.trim() ? 'Saved ✓' : 'Note removed'; };
+      ta.oninput = () => { clearTimeout(tm); saved.textContent = ''; tm = setTimeout(save, 500); };
+      ta.onchange = save;
+    });
+  }
   const qtext = s => s % 60 === 0 ? `${s / 60} minute${s === 60 ? '' : 's'}` : `${s} seconds`;
   const QT_PRESETS = [[30, '30 s'], [60, '1 min'], [120, '2 min'], [180, '3 min']];
   function pool() {
-    const hist = S.subj.history || {}, topics = S.pick.topics;
+    const hist = S.subj.history || {}, topics = S.pick.topics, nt = S.pick.source === 'notes' ? loadNotes() : {}, sid = S.subj.subject.id;
     return S.subj.questions.filter(q => (!topics || topics.has(topicOf(q))) &&
-      (S.pick.source === 'all' || (S.pick.source === 'new' && !hist[q.id]) || (S.pick.source === 'missed' && hist[q.id] && hist[q.id][2])));
+      (S.pick.source === 'all' || (S.pick.source === 'new' && !hist[q.id]) || (S.pick.source === 'missed' && hist[q.id] && hist[q.id][2]) ||
+        (S.pick.source === 'notes' && nt[nk(sid, q.id)]) || (S.pick.source === 'tips' && q.mnemonic)));
   }
   const qtNote = () => S.pick.qtime ? `⏱ A countdown of ${qtext(S.pick.qtime)} on every question. ${S.pick.mode === 'exam' ? 'When it ends you move on to the next question.' : 'When it ends the answer is shown and the question counts as missed.'}` : 'No countdown on each question.';
   function renderSetup() {
@@ -345,6 +369,7 @@
     const counts = Object.fromEntries(topics.map(t => [t, questions.filter(q => topicOf(q) === t).length]));
     const P = pool(), n = S.pick.count === 0 ? P.length : Math.min(S.pick.count, P.length);
     const seen = Object.keys(hist).length, missed = Object.values(hist).filter(h => h[2]).length, fresh = questions.length - seen;
+    const ntAll = canNote() ? loadNotes() : {}, withNotes = canNote() ? questions.filter(q => ntAll[nk(subject.id, q.id)]).length : -1, withTips = questions.filter(q => q.mnemonic).length;
     view.innerHTML = `
     <section class="hero"><a href="#/" class="muted">← Library</a><h1>${esc(subject.name)}</h1><p class="sub">${esc(subject.desc)}</p></section>
     <section class="card narrow" aria-label="Quiz settings">
@@ -357,7 +382,7 @@
       <div class="stack"><span class="label">Time for each question</span><div class="seg" role="group">${QT_PRESETS.map(([s, t]) => `<button type="button" data-qt="${s}" aria-pressed="${!S.pick.qcustom && S.pick.qtime === s}">${t}</button>`).join('')}<button type="button" data-qt="c" aria-pressed="${!!S.pick.qcustom}">Your own</button><button type="button" data-qt="0" aria-pressed="${!S.pick.qcustom && S.pick.qtime === 0}">No timer</button></div>
         ${S.pick.qcustom ? `<div class="field" style="max-width:240px"><label for="qtc">Seconds for each question (10 to 600)</label><input id="qtc" type="number" min="10" max="600" step="5" inputmode="numeric" value="${S.pick.qtime}"></div>` : ''}
         <span class="muted" style="font-size:13.5px" id="qtnote">${qtNote()}</span></div>
-      <div class="stack"><span class="label">Draw from</span><div class="seg" role="group"><button type="button" data-source="all" aria-pressed="${S.pick.source === 'all'}">All</button><button type="button" data-source="new" aria-pressed="${S.pick.source === 'new'}" ${fresh ? '' : 'disabled'}>Not seen yet (${fresh})</button><button type="button" data-source="missed" aria-pressed="${S.pick.source === 'missed'}" ${missed ? '' : 'disabled'}>Missed before (${missed})</button></div></div>
+      <div class="stack"><span class="label">Draw from</span><div class="seg" role="group"><button type="button" data-source="all" aria-pressed="${S.pick.source === 'all'}">All</button><button type="button" data-source="new" aria-pressed="${S.pick.source === 'new'}" ${fresh ? '' : 'disabled'}>Not seen yet (${fresh})</button><button type="button" data-source="missed" aria-pressed="${S.pick.source === 'missed'}" ${missed ? '' : 'disabled'}>Missed before (${missed})</button>${withNotes >= 0 ? `<button type="button" data-source="notes" aria-pressed="${S.pick.source === 'notes'}" ${withNotes ? '' : 'disabled'}>With my notes (${withNotes})</button>` : ''}${withTips ? `<button type="button" data-source="tips" aria-pressed="${S.pick.source === 'tips'}">With a memory tip (${withTips})</button>` : ''}</div></div>
       <label class="toggle"><input type="checkbox" id="shuf" ${S.pick.shuffle ? 'checked' : ''}> Shuffle the answer order</label>
       <div class="row"><span class="muted">${P.length ? `${n} random question${n === 1 ? '' : 's'} from a pool of ${P.length}` : 'No questions match these settings'}</span><button class="btn primary big" id="start" type="button" ${P.length ? '' : 'disabled'}>Start quiz</button></div>
     </section>`;
@@ -469,9 +494,10 @@
         <div class="meta">${q.code ? `<span class="tag">${esc(q.code)}</span>` : ''}<span>${esc(topicOf(q))}</span>${q.page ? `<span class="mono">Ref p. ${esc(q.page)}</span>` : ''}${q.khmer ? '<span class="badge warn">Translated from Khmer</span>' : ''}${multi ? '<span class="badge warn">Select all that apply</span>' : ''}</div></div>
       <p class="stem">${esc(q.stem)}</p>
       ${q.img && q.img.length ? `<div class="figs">${q.img.map(s => `<button type="button" data-zoom="${esc(MQ.imgUrl(s))}" aria-label="Enlarge image"><img src="${esc(MQ.imgUrl(s))}" alt="Image for question ${z.i + 1}" loading="lazy"></button>`).join('')}</div>` : ''}
-      <div class="opts" role="group" aria-label="Answers">${opts}</div>${fb}${tools}
+      <div class="opts" role="group" aria-label="Answers">${opts}</div>${fb}${reveal ? mnemBox(q) + noteBox(S.subj.subject.id, q) : ''}${tools}
       <div class="actions">${exam ? `<button class="btn" id="prev" type="button" ${z.i ? '' : 'disabled'}>← Previous</button>` : '<button class="btn ghost" id="quit" type="button">End quiz</button>'}<span class="muted" style="font-size:12.5px">Keys: ${LET.slice(0, q.options.length).split('').join(' ')} · ${exam ? '← →' : 'Enter'}</span>${primary}</div></section>${mapCard}`;
     view.querySelectorAll('.opt').forEach(b => b.onclick = () => choose(+b.dataset.oi));
+    wireNotes(view, S.subj.subject.id);
     if (exam) {
       const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
       on('prev', () => goTo(z.i - 1)); on('flag', () => { it.flag = !it.flag; renderQuiz(); }); on('clr', () => { it.pick = []; renderQuiz(); });
@@ -526,7 +552,7 @@
       return `<details><summary><span class="ic ${it.ok ? 'ok' : 'no'}">${it.ok ? '✓' : '✗'}</span><span class="sum">${esc(q.stem)}</span></summary><div class="body">
         <p class="yours ${it.ok ? '' : 'no'}">Your answer: <b>${it.pick.length ? it.pick.map(oi => L(oi) + '. ' + esc(q.options[oi])).join(' · ') : 'Not answered'}</b>${it.flag ? ' <span class="badge warn">Flagged</span>' : ''}</p>
         ${it.ok ? '' : `<p class="ans">${q.type === 'any' ? 'Accepted' : 'Correct'}: <b>${q.answer.map(oi => L(oi) + '. ' + esc(q.options[oi])).join(' · ')}</b></p>`}
-        ${q.explain ? `<p class="muted">${esc(q.explain)}</p>` : ''}${q.note ? `<p class="note">${esc(q.note)}</p>` : ''}</div></details>`;
+        ${q.explain ? `<p class="muted">${esc(q.explain)}</p>` : ''}${q.note ? `<p class="note">${esc(q.note)}</p>` : ''}${mnemBox(q)}${noteBox(S.subj.subject.id, q)}</div></details>`;
     }).join('');
     view.innerHTML = `<section class="card narrow"><span class="label">${z.mode === 'exam' ? 'Exam' : 'Practice'} results · ${esc(S.subj.subject.name)}</span>
       <div class="score"><b>${right} / ${done.length}</b><span>${pct}%</span></div>
@@ -542,6 +568,7 @@
     document.getElementById('again').onclick = () => { const l = shuffle(pool()).slice(0, S.pick.count === 0 ? pool().length : S.pick.count); if (z.mode === 'exam') showRules(l); else startQuiz(l); };
     const rt = document.getElementById('retry'); if (rt) rt.onclick = () => startQuiz(shuffle(wrong.map(it => Q(it.id))), true); // a retry always gets 1 minute per question
     const mo = document.getElementById('mo'); if (mo) mo.onchange = e => { S.showMissed = e.target.checked; renderResults(); };
+    wireNotes(view, S.subj.subject.id);
   }
   document.addEventListener('keydown', e => {
     if (S.screen !== 'quiz' || !S.quiz || S.quiz.finished || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -654,6 +681,37 @@
     window.scrollTo({ top: 0 });
   }
 
+  /* ---------- my notes page: every note the student wrote, searchable, editable, with practise and download ---------- */
+  function renderNotes() {
+    renderNav();
+    const subjects = S.me.subjects, sname = id => (subjects.find(x => x.id === id) || {}).name || id;
+    const all = loadNotes(), rows = Object.entries(all).map(([k, v]) => { const i = k.lastIndexOf('|'); return { k, sid: k.slice(0, i), id: k.slice(i + 1), ...v }; }).sort((a, b) => (a.a < b.a ? 1 : -1));
+    const bySubj = {}; for (const r of rows) bySubj[r.sid] = (bySubj[r.sid] || 0) + 1;
+    view.innerHTML = `<section class="hero"><span class="label">My notes</span><h1>Your notes</h1><p class="sub">${rows.length ? `${rows.length} note${rows.length === 1 ? '' : 's'}. Only you can see them. They are saved on this device.` : 'Write a note under any question after you answer it. It appears here.'}</p></section>
+    ${!rows.length ? '<section class="card"><h2>No notes yet</h2><p class="muted">Start a practice quiz. After you answer a question, a "My note" box opens under the answer. Type anything you want to remember.</p><div><button class="btn primary" id="ngo" type="button">Go to the library</button></div></section>' : `
+    <section class="card"><div class="field"><label for="nsearch">Search your notes</label><input id="nsearch" type="search" placeholder="Search by word, topic or quiz" autocomplete="off"></div>
+      <div class="actions"><span class="muted" id="ncount">${rows.length} shown</span><span style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn sm" id="ndl" type="button">Download my notes</button></span></div>
+      ${Object.keys(bySubj).length ? `<div class="stack gap6"><span class="label">Practise only the questions with notes</span><div class="chips">${Object.entries(bySubj).filter(([sid]) => subjects.some(x => x.id === sid)).map(([sid, n]) => `<button class="chip" type="button" data-prac="${esc(sid)}">${esc(sname(sid))} <span class="mono">${n}</span></button>`).join('')}</div></div>` : ''}</section>
+    <div class="nlist">${rows.map(r => `<article class="card nrow" data-k="${esc(r.k)}" data-hay="${esc((sname(r.sid) + ' ' + (r.p || '') + ' ' + (r.s || '') + ' ' + r.t).toLowerCase())}">
+      <div class="nmeta"><span class="tag">${esc(sname(r.sid))}</span><span class="muted kh">${esc(r.p || '')}</span><span class="muted">· ${esc(fmtDate(r.a))}</span></div>
+      <p class="nstem kh">${esc(r.s || '')}${(r.s || '').length >= 170 ? '…' : ''}</p>
+      <div class="notebox"><label for="nn-${esc(r.k)}">My note</label><textarea id="nn-${esc(r.k)}" data-nkey="${esc(r.k)}" maxlength="2000" rows="3">${esc(r.t)}</textarea><span class="muted saved" aria-live="polite"></span></div>
+      <div class="actions"><span></span><button class="btn sm ghost" type="button" data-ndel="${esc(r.k)}">Delete this note</button></div></article>`).join('')}</div>`}`;
+    const go = document.getElementById('ngo'); if (go) go.onclick = () => { location.hash = '#/'; };
+    view.querySelectorAll('textarea[data-nkey]').forEach(ta => {
+      const saved = ta.parentElement.querySelector('.saved'); let tm;
+      const save = () => { clearTimeout(tm); const m = loadNotes(), k = ta.dataset.nkey; if (!m[k]) return; if (!ta.value.trim()) { delete m[k]; saved.textContent = 'Note removed'; } else { m[k].t = ta.value.slice(0, 2000); m[k].a = new Date().toISOString(); saved.textContent = 'Saved ✓'; } MQ.store.set(notesKey(), JSON.stringify(m)); };
+      ta.oninput = () => { clearTimeout(tm); saved.textContent = ''; tm = setTimeout(save, 500); }; ta.onchange = save;
+    });
+    view.querySelectorAll('[data-ndel]').forEach(b => b.onclick = () => { if (!confirm('Delete this note?')) return; const m = loadNotes(); delete m[b.dataset.ndel]; MQ.store.set(notesKey(), JSON.stringify(m)); renderNotes(); });
+    view.querySelectorAll('[data-prac]').forEach(b => b.onclick = () => { S.preSource = 'notes'; location.hash = '#/s/' + b.dataset.prac; });
+    const sr = document.getElementById('nsearch');
+    if (sr) sr.oninput = () => { const t = sr.value.trim().toLowerCase(); let n = 0; view.querySelectorAll('.nrow').forEach(a => { const hit = !t || a.dataset.hay.includes(t); a.hidden = !hit; if (hit) n++; }); document.getElementById('ncount').textContent = n + ' shown'; };
+    const dl = document.getElementById('ndl');
+    if (dl) dl.onclick = () => MQ.download('my-notes.txt', rows.map(r => `[${sname(r.sid)} · ${r.p || 'General'}]\nQuestion: ${r.s || ''}\nNote: ${r.t}\n`).join('\n'), 'text/plain');
+    window.scrollTo({ top: 0 });
+  }
+
   /* ---------- routing and start ---------- */
   function route() {
     if (!S.cfg) return;
@@ -661,6 +719,7 @@
     const h = location.hash.replace(/^#\/?/, ''); S.screen = null; S.quiz = null;
     if (h === 'account') return renderAccount();
     if (h === 'progress' && S.me.user.role !== 'guest') return renderProgress();
+    if (h === 'notes' && S.me.user.role !== 'guest') return renderNotes();
     if (h.startsWith('s/')) return openSubject(h.slice(2));
     renderLibrary();
   }

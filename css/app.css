@@ -311,3 +311,19 @@ b.good { color: var(--good); } b.mid { color: var(--warn); } b.low { color: var(
 /* admin tabs: wrap on tablets, thin scroll (no visible bar) on phones */
 @media (min-width: 641px) and (max-width: 1000px) { .topnav { flex-wrap: wrap; overflow-x: visible; } }
 @media (max-width: 640px) { .topnav { scrollbar-width: none; } .topnav::-webkit-scrollbar { display: none; } }
+/* five links (Library, Progress, Notes, Account, Sign out) must fit a 375 px phone */
+@media (max-width: 420px) { .topnav { gap: 2px; } .topnav a, .topnav button { padding: 8px 6px; font-size: 13.5px; } }
+/* memory tips (mnemonics) and my notes */
+.mnem { margin-top: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, #f5b301 45%, var(--line)); border-left: 5px solid #f5b301; background: color-mix(in srgb, #f5b301 14%, var(--surface)); color: var(--ink); }
+.mnem-h { display: block; font-weight: 700; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: color-mix(in srgb, #8a5a00 80%, var(--ink)); margin-bottom: 4px; }
+.mnem p { margin: 0; white-space: pre-line; line-height: 1.6; font-size: 15.5px; }
+.notebox { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.notebox label { font-weight: 600; font-size: 13.5px; }
+.notebox textarea { width: 100%; min-height: 72px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; line-height: 1.6; }
+.notebox textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.notebox .saved { min-height: 18px; font-size: 12.5px; }
+.nlist { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.nrow[hidden] { display: none; }
+.nrow .nmeta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
+.nrow .nstem { margin: 6px 0 0; color: var(--muted); font-size: 14.5px; }
+.review .body .mnem, .review .body .notebox { margin-top: 10px; }

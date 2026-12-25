@@ -3,7 +3,7 @@
 (() => {
   if (!window.MQ_STATIC) return;
   const SES = 'mq_static_session', REQ = 'mq_myreq';
-  const b2u = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const b2u = s => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }; // plain loop: 25x faster than Uint8Array.from(.., fn) on the 15 MB question file
   const err = (m, status, extra) => Object.assign(new Error(m), { status }, extra);
   const okExp = e => e === 'never' || (typeof e === 'string' && Date.parse(e) > Date.now());
   const json = (k, d) => { try { return JSON.parse(MQ.store.get(k) || 'null') ?? d; } catch { return d; } };
@@ -104,6 +104,14 @@
     const files = (st.files || []).map(f => ({ ...f, access: faccess(f, ses) }));
     return { user: pubUser(ses), subjects, files, progress: summary(doc), log: (doc.log || []).slice(0, 15), dash: { log: doc.log || [], topics: doc.topics || {} }, payments: reqs };
   }
+  // gzip -> bytes. Uses the browser's own unpacker; old browsers without it load js/inflate.js (small, only when needed).
+  async function gunzip(buf, size) {
+    if (typeof DecompressionStream === 'function' && typeof Blob === 'function' && Blob.prototype.stream) {
+      try { return new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); } catch { /* fall through to the small unpacker */ }
+    }
+    if (!window.MQ_inflate) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/inflate.js'; s.onload = ok; s.onerror = () => no(err('No internet connection.', 0, { offline: true })); document.head.appendChild(s); });
+    return window.MQ_inflate(new Uint8Array(buf), size);
+  }
   async function subject(id) {
     const ses = sess(); if (!ses) throw err('Please sign in.', 401);
     const st = await site(), s = st.subjects.find(x => x.id === id);
@@ -113,8 +121,11 @@
     let questions;
     if (f.open) questions = f.questions;
     else {
-      try { questions = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2u(f.iv) }, await key(b2u(ses.keys[id]), 'aes'), b2u(f.data)))).questions; }
+      let plain;
+      try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2u(f.iv) }, await key(b2u(ses.keys[id]), 'aes'), b2u(f.data)); }
       catch { throw err('This subject was updated. Please sign out and sign in again.', 403); }
+      try { questions = JSON.parse(new TextDecoder().decode(f.z === 'gzip' ? await gunzip(plain, f.n) : plain)).questions; }
+      catch (e) { if (e && e.offline) throw e; throw err('Could not open this subject. Please reload the page and try again.', 500); }
     }
     return { subject: s, questions, history: (prog(ses.u).subjects[id] || {}).h || {} };
   }

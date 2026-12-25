@@ -288,6 +288,7 @@
     const { user, subjects, progress, log } = S.me;
     view.innerHTML = `
     <section class="hero"><span class="label">Library</span><h1>Hello, ${esc(firstName(user.name))}</h1><p class="sub${S.cfg.welcome ? ' wish' : ''}">${esc(S.cfg.welcome || S.cfg.tagline)}</p></section>
+    ${resumeCards()}
     ${realBanner()}
     ${wheelSection()}
     ${subjects.length ? `<div class="grid">${subjects.map(s => {
@@ -304,6 +305,7 @@
       const sub = subjects.find(s => s.id === l.sid); return `<tr><td>${esc(MQ.fmtDateTime(l.t))}</td><td>${esc(sub ? sub.name : l.sid)}</td><td>${esc(l.mode)}</td><td class="num">${l.ok} / ${l.total}</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}`;
     mountTip(); wireFiles(); wireWheel(); wireReal();
     view.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { location.hash = '#/s/' + b.dataset.open; });
+    view.querySelectorAll('[data-resume]').forEach(b => b.onclick = () => { S.resumeNow = b.dataset.resume; location.hash = '#/s/' + b.dataset.resume; });
     view.querySelectorAll('[data-unlock]').forEach(b => b.onclick = () => { S.unlock = b.dataset.unlock; location.hash = '#/account'; });
     view.querySelectorAll('[data-signin]').forEach(b => b.onclick = signOut);
   }
@@ -326,6 +328,11 @@
     const pr = pref.get(); S.pick = { topics: preSet, count: pr.count ?? 20, mode: pr.mode || 'practice', source: 'all', shuffle: pr.shuffle ?? true, time: [30, 60, 90].includes(pr.time) ? pr.time : 0,
       qtime: pr.qtime === 0 ? 0 : (Number.isFinite(pr.qtime) && pr.qtime >= 10 && pr.qtime <= 600 ? Math.round(pr.qtime) : 60), qcustom: !!pr.qcustom && pr.qtime >= 10 }; // seconds for each question (default 1 minute, 0 = no timer)
     if (S.preSource) { S.pick.source = S.preSource; S.pick.count = 0; S.preSource = null; } // "Practise my notes" from the Notes page
+    if (S.resumeNow === id) { // "Continue" on the Library: go straight back into the saved quiz
+      S.resumeNow = null; const sn = canNote() ? loadResume()[id] : null;
+      if (sn && validResume(sn)) return resumeQuiz(sn);
+      if (sn) { dropResume(id); toast('That saved quiz is out of date. Start a new one.'); }
+    }
     if (real) return startReal();
     renderSetup();
   }
@@ -352,6 +359,45 @@
       ta.onchange = save;
     });
   }
+  /* ---------- continue another day: the quiz in progress is saved on this device after every step ---------- */
+  const resumeKey = () => 'mq_resume_' + ((S.me && S.me.user && (S.me.user.username || S.me.user.name)) || 'x');
+  const loadResume = () => { try { return JSON.parse(MQ.store.get(resumeKey()) || '{}') || {}; } catch { return {}; } };
+  const putResume = all => { try { MQ.store.set(resumeKey(), JSON.stringify(all)); } catch {} };
+  const dropResume = sid => { const all = loadResume(); if (all[sid]) { delete all[sid]; putResume(all); } };
+  function saveResume() {
+    const z = S.quiz; if (!z || z.finished || S.screen !== 'quiz' || !S.subj || !canNote()) return;
+    const now = Date.now(), all = loadResume();
+    /* questions not touched yet are stored as a bare id (keeps a 15,000-question quiz small) */
+    all[S.subj.subject.id] = { v: 1, t: new Date().toISOString(), mode: z.mode, i: z.i, qms: z.qms || 0, minutes: z.minutes || 0, used: now - z.startedAt, left: z.mode === 'exam' ? Math.max(0, z.endsAt - now) : 0,
+      items: z.items.map((it, n) => { const live = n === z.i && z.qms && z.qAt && !(z.mode !== 'exam' && it.done) ? now - z.qAt : 0;
+        return (it.pick.length || it.done || it.flag || it.spent || live) ? { id: it.id, order: it.order, pick: it.pick, done: !!it.done, ok: it.ok, flag: !!it.flag, timedOut: !!it.timedOut, spent: (it.spent || 0) + live } : it.id; }) };
+    putResume(all);
+  }
+  const resumeIdOf = it => typeof it === 'number' ? it : it && it.id;
+  function validResume(sn) {
+    if (!sn || sn.v !== 1 || !Array.isArray(sn.items) || !sn.items.length || !S.subj) return false;
+    const have = new Map(S.subj.questions.map(q => [q.id, q]));
+    return sn.items.every(it => { const q = have.get(resumeIdOf(it)); return q && (typeof it === 'number' || (Array.isArray(it.order) && it.order.length === q.options.length && Array.isArray(it.pick))); });
+  }
+  const resumeInfo = sn => { const objs = sn.items.filter(it => typeof it === 'object'); return { n: sn.items.length, pos: Math.min((sn.i || 0) + 1, sn.items.length), ans: objs.filter(it => (sn.mode === 'exam' ? it.pick.length : it.done)).length, ok: objs.filter(it => it.ok).length }; };
+  function resumeQuiz(sn) {
+    if (S.quiz && S.quiz.timer) clearInterval(S.quiz.timer);
+    const now = Date.now(), have = new Map(S.subj.questions.map(q => [q.id, q]));
+    const items = sn.items.map(it => { if (typeof it === 'object') return { ...it }; const q = have.get(it); return { id: q.id, order: (S.pick.shuffle && !q.keepOrder) ? shuffle(q.options.map((_, i) => i)) : q.options.map((_, i) => i), pick: [], done: false, ok: null }; });
+    const z = S.quiz = { mode: sn.mode, i: Math.min(Math.max(0, sn.i || 0), items.length - 1), items, qms: sn.qms || 0 };
+    z.startedAt = now - (sn.used || 0); // the clocks wait while the student is away
+    if (z.mode === 'exam') { z.minutes = sn.minutes || z.items.length; z.endsAt = now + (sn.left || 0); }
+    if (z.qms) arrive(z);
+    z.timer = setInterval(() => tickClock(z), 500);
+    S.screen = 'quiz'; renderQuiz(); window.scrollTo({ top: 0 });
+  }
+  function resumeCards() {
+    if (!canNote()) return '';
+    const list = Object.entries(loadResume()).filter(([sid, sn]) => sn && Array.isArray(sn.items) && S.me.subjects.some(s => s.id === sid && s.access));
+    if (!list.length) return '';
+    return `<section class="card resume" aria-label="Continue your quiz"><span class="label">Continue where you stopped</span><div class="stack">${list.map(([sid, sn]) => { const r = resumeInfo(sn), s = S.me.subjects.find(x => x.id === sid);
+      return `<div class="prow"><div class="ptxt"><b class="kh">${esc(s.name)}</b><span class="muted">${sn.mode === 'exam' ? 'Exam' : 'Practice'} · question ${r.pos} of ${r.n} · ${r.ans} answered${sn.mode === 'exam' ? '' : ', ' + r.ok + ' right'} · saved ${esc(fmtDate(sn.t))}</span></div><button class="btn primary sm" data-resume="${esc(sid)}" type="button">Continue</button></div>`; }).join('')}</div></section>`;
+  }
   const qtext = s => s % 60 === 0 ? `${s / 60} minute${s === 60 ? '' : 's'}` : `${s} seconds`;
   const QT_PRESETS = [[30, '30 s'], [60, '1 min'], [120, '2 min'], [180, '3 min']];
   function pool() {
@@ -370,8 +416,14 @@
     const P = pool(), n = S.pick.count === 0 ? P.length : Math.min(S.pick.count, P.length);
     const seen = Object.keys(hist).length, missed = Object.values(hist).filter(h => h[2]).length, fresh = questions.length - seen;
     const ntAll = canNote() ? loadNotes() : {}, withNotes = canNote() ? questions.filter(q => ntAll[nk(subject.id, q.id)]).length : -1, withTips = questions.filter(q => q.mnemonic).length;
+    const rs = canNote() ? loadResume()[subject.id] : null, rsOk = !!rs && validResume(rs); if (rs && !rsOk) dropResume(subject.id);
+    const resumeCard = rsOk ? (() => { const r = resumeInfo(rs); return `<section class="card narrow resume" aria-label="Continue your quiz"><span class="label">Continue where you stopped</span><h2>${rs.mode === 'exam' ? 'Exam' : 'Practice'} · question ${r.pos} of ${r.n}</h2>
+      <p class="muted">${r.ans} answered${rs.mode === 'exam' ? ` · ${clockText(rs.left)} left on the clock (it waits while you are away)` : ' · ' + r.ok + ' right'} · saved ${esc(fmtDate(rs.t))}</p>
+      <div class="actions"><button class="btn ghost" id="rdisc" type="button">Discard it</button><button class="btn primary big" id="rcont" type="button">Continue</button></div>
+      <p class="muted" style="font-size:12.5px;margin:0">Starting a new quiz below replaces this saved one.</p></section>`; })() : '';
     view.innerHTML = `
     <section class="hero"><a href="#/" class="muted">← Library</a><h1>${esc(subject.name)}</h1><p class="sub">${esc(subject.desc)}</p></section>
+    ${resumeCard}
     <section class="card narrow" aria-label="Quiz settings">
       ${topics.length > 1 ? `<div class="stack"><div class="row"><span class="label">Topics</span><button class="btn ghost sm" id="allT" type="button">${S.pick.topics.size === topics.length ? 'Clear all' : 'Select all'}</button></div>
         <div class="chips">${topics.map(t => `<button class="chip" type="button" data-topic="${esc(t)}" aria-pressed="${S.pick.topics.has(t)}">${esc(t)} <span class="mono">${counts[t]}</span></button>`).join('')}</div></div>` : ''}
@@ -400,6 +452,8 @@
     view.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.pick.mode = b.dataset.mode; save(); renderSetup(); });
     view.querySelectorAll('[data-source]').forEach(b => b.onclick = () => { S.pick.source = b.dataset.source; renderSetup(); });
     document.getElementById('shuf').onchange = e => { S.pick.shuffle = e.target.checked; save(); };
+    const rcont = document.getElementById('rcont'); if (rcont) rcont.onclick = () => resumeQuiz(rs);
+    const rdisc = document.getElementById('rdisc'); if (rdisc) rdisc.onclick = () => { if (confirm('Discard the saved quiz? The answers in it will be lost.')) { dropResume(subject.id); renderSetup(); } };
     document.getElementById('start').onclick = () => { const list = shuffle(P).slice(0, S.pick.count === 0 ? P.length : S.pick.count); if (S.pick.mode === 'exam') showRules(list); else startQuiz(list); };
   }
   /* exam rules page: shown before every exam starts; the clock only starts when the student presses Start */
@@ -409,7 +463,7 @@
     view.innerHTML = `<section class="card narrow rules"><span class="label">Exam rules</span><h1 style="margin:0">${esc(S.subj.subject.name)}</h1>
       <div class="facts"><div><b>${list.length}</b><span>question${list.length === 1 ? '' : 's'}</span></div><div><b>${mins}</b><span>minute${mins === 1 ? '' : 's'}</span></div><div><b>${pass}%</b><span>to pass (${need} correct)</span></div></div>
       <ul class="ruleslist">
-        <li>There is <b>one clock</b> for the whole exam. It starts when you press <b>Start exam</b> and cannot be paused.</li>
+        <li>There is <b>one clock</b> for the whole exam. It starts when you press <b>Start exam</b>. If you leave, it waits, and you continue from the same time later.</li>
         ${S.pick.qtime ? `<li>Each question also has its <b>own countdown of ${qtext(S.pick.qtime)}</b>. When it reaches 0:00 you are moved to the <b>next question</b> automatically. You can still come back from the question map.</li>` : ''}
         <li>You can go back, change answers, and flag questions for review with the <b>question map</b>.</li>
         <li>Nothing is marked until you <b>submit</b>. You see the right answers after you finish.</li>
@@ -495,7 +549,8 @@
       <p class="stem">${esc(q.stem)}</p>
       ${q.img && q.img.length ? `<div class="figs">${q.img.map(s => `<button type="button" data-zoom="${esc(MQ.imgUrl(s))}" aria-label="Enlarge image"><img src="${esc(MQ.imgUrl(s))}" alt="Image for question ${z.i + 1}" loading="lazy"></button>`).join('')}</div>` : ''}
       <div class="opts" role="group" aria-label="Answers">${opts}</div>${fb}${reveal ? mnemBox(q) + noteBox(S.subj.subject.id, q) : ''}${tools}
-      <div class="actions">${exam ? `<button class="btn" id="prev" type="button" ${z.i ? '' : 'disabled'}>← Previous</button>` : '<button class="btn ghost" id="quit" type="button">End quiz</button>'}<span class="muted" style="font-size:12.5px">Keys: ${LET.slice(0, q.options.length).split('').join(' ')} · ${exam ? '← →' : 'Enter'}</span>${primary}</div></section>${mapCard}`;
+      <div class="actions">${exam ? `<button class="btn" id="prev" type="button" ${z.i ? '' : 'disabled'}>← Previous</button>` : '<button class="btn ghost" id="quit" type="button">End quiz</button>'}<span class="muted" style="font-size:12.5px">Keys: ${LET.slice(0, q.options.length).split('').join(' ')} · ${exam ? '← →' : 'Enter'}</span>${primary}</div>
+      ${canNote() ? `<p class="muted resumehint">Your place is saved on this device. ${exam ? 'If you leave, the clock waits and you continue from the Library.' : 'You can leave now and continue another day from the Library.'}</p>` : ''}</section>${mapCard}`;
     view.querySelectorAll('.opt').forEach(b => b.onclick = () => choose(+b.dataset.oi));
     wireNotes(view, S.subj.subject.id);
     if (exam) {
@@ -508,6 +563,7 @@
     const nx = document.getElementById('next'); if (nx) nx.onclick = next; const ck = document.getElementById('check'); if (ck) ck.onclick = check;
     const qt = document.getElementById('quit'); if (qt) qt.onclick = () => finish(true);
     const tb = document.querySelector('.topbar'); if (tb) document.documentElement.style.setProperty('--tb', tb.offsetHeight + 'px'); // where the pinned time bar sits
+    saveResume();
   }
   function goTo(n) { const z = S.quiz; if (!z || n < 0 || n >= z.items.length) return; if (z.mode === 'exam') leave(z); z.i = n; z.confirming = false; if (z.mode === 'exam') arrive(z); renderQuiz(); window.scrollTo({ top: 0 }); }
   function choose(oi) {
@@ -524,7 +580,7 @@
   }
   function finish(early) {
     const z = S.quiz; if (z.timer) clearInterval(z.timer);
-    z.finishedAt = Date.now();
+    z.finishedAt = Date.now(); dropResume(S.subj.subject.id); // a finished quiz no longer needs its saved place
     if (z.mode === 'exam') z.items.forEach(it => { it.done = true; it.ok = isRight(Q(it.id), it.pick); }); // like a real exam: everything is marked at the end, unanswered counts as wrong
     S.screen = 'results'; z.finished = true; renderResults(); window.scrollTo({ top: 0 });
     const results = z.items.filter(x => x.done && (z.mode !== 'exam' || x.pick.length)).map(x => ({ id: x.id, ok: !!x.ok })); // unanswered exam questions are not saved as "seen"
@@ -579,6 +635,9 @@
     if (pos >= 0 && pos < it.order.length && k.length === 1) { e.preventDefault(); choose(it.order[pos]); return; }
     if (e.key === 'Enter') { if (e.target && e.target.tagName === 'BUTTON' && e.target.id) return; e.preventDefault(); if (z.mode === 'practice' && !it.done) check(); else if (z.mode === 'exam' && z.i + 1 >= z.items.length) return; else next(); }
   });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveResume(); }); // closing the tab or the phone app keeps the place too
+  addEventListener('pagehide', saveResume);
+  const keepStorage = () => { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {} }; // asks the browser not to wipe notes and saved quizzes
   document.getElementById('zoomClose').onclick = () => document.getElementById('zoom').close();
 
   /* ---------- account, access and payment ---------- */
@@ -614,6 +673,7 @@
       ${payments.length ? `<h3>Your payments</h3><div class="tablewrap"><table><thead><tr><th>Date</th><th>For</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>${payments.map(p => `<tr><td>${esc(fmtDate(p.t))}</td><td>${p.items === 'all' ? 'All subjects' : esc(p.items.map(id => (subjects.find(s => s.id === id) || { name: id }).name).join(', '))}</td><td class="num">${money(p.amount, p.currency)}</td><td><span class="badge ${p.status === 'approved' ? 'good' : p.status === 'rejected' ? 'bad' : 'warn'}">${esc(p.status)}</span></td></tr>`).join('')}</tbody></table></div>` : ''}</section>
     <section class="card narrow"><h2>Change password</h2><form id="cf" class="stack" novalidate><div class="cols2"><div class="field"><label for="op">Current password</label><input id="op" type="password" autocomplete="current-password"></div><div class="field"><label for="np">New password</label><input id="np" type="password" autocomplete="new-password"></div></div>
       <p class="err" id="cerr" role="alert"></p><div><button class="btn" type="submit">Change password</button></div></form></section>
+    ${user.role !== 'guest' && S.cfg.deviceUrl ? '<section class="card narrow"><h2>What your host can see</h2><p class="muted">Your host can see which quizzes you finish and your scores, so they can help you. Your notes stay private on your device.</p></section>' : ''}
     ${user.role === 'admin' ? '' : '<section class="card narrow"><h2>Delete my account</h2><p class="muted">This removes your account and your progress. It cannot be undone.</p><div><button class="btn danger" id="del" type="button">Delete my account</button></div></section>'}`;
     if (STATIC) { for (const id of ['cf', 'del']) { const el = document.getElementById(id); if (el) el.closest('section').remove(); } }
     const items = document.getElementById('items');
@@ -681,13 +741,21 @@
     window.scrollTo({ top: 0 });
   }
 
+  /* the questions of a subject, for showing memory tips outside a quiz: fresh copy first, the saved copy when offline */
+  const qcache = {};
+  async function questionsOf(sid) {
+    if (S.subj && S.subj.subject.id === sid) return S.subj.questions || [];
+    if (qcache[sid]) return qcache[sid];
+    try { return (qcache[sid] = (await api('/subject/' + sid)).questions || []); }
+    catch { try { const c = JSON.parse(MQ.store.get(cacheKey(sid)) || 'null'); return (c && c.questions) || []; } catch { return []; } }
+  }
   /* ---------- my notes page: every note the student wrote, searchable, editable, with practise and download ---------- */
   function renderNotes() {
     renderNav();
     const subjects = S.me.subjects, sname = id => (subjects.find(x => x.id === id) || {}).name || id;
     const all = loadNotes(), rows = Object.entries(all).map(([k, v]) => { const i = k.lastIndexOf('|'); return { k, sid: k.slice(0, i), id: k.slice(i + 1), ...v }; }).sort((a, b) => (a.a < b.a ? 1 : -1));
     const bySubj = {}; for (const r of rows) bySubj[r.sid] = (bySubj[r.sid] || 0) + 1;
-    view.innerHTML = `<section class="hero"><span class="label">My notes</span><h1>Your notes</h1><p class="sub">${rows.length ? `${rows.length} note${rows.length === 1 ? '' : 's'}. Only you can see them. They are saved on this device.` : 'Write a note under any question after you answer it. It appears here.'}</p></section>
+    view.innerHTML = `<section class="hero"><span class="label">My notes</span><h1>Your notes</h1><p class="sub">${rows.length ? `${rows.length} note${rows.length === 1 ? '' : 's'}. Only you can see them. They stay on this device until you delete them. Save a backup file to keep them forever.` : 'Write a note under any question after you answer it. It appears here.'}</p></section>
     ${!rows.length ? '<section class="card"><h2>No notes yet</h2><p class="muted">Start a practice quiz. After you answer a question, a "My note" box opens under the answer. Type anything you want to remember.</p><div><button class="btn primary" id="ngo" type="button">Go to the library</button></div></section>' : `
     <section class="card"><div class="field"><label for="nsearch">Search your notes</label><input id="nsearch" type="search" placeholder="Search by word, topic or quiz" autocomplete="off"></div>
       <div class="actions"><span class="muted" id="ncount">${rows.length} shown</span><span style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn sm" id="ndl" type="button">Download my notes</button></span></div>
@@ -695,9 +763,31 @@
     <div class="nlist">${rows.map(r => `<article class="card nrow" data-k="${esc(r.k)}" data-hay="${esc((sname(r.sid) + ' ' + (r.p || '') + ' ' + (r.s || '') + ' ' + r.t).toLowerCase())}">
       <div class="nmeta"><span class="tag">${esc(sname(r.sid))}</span><span class="muted kh">${esc(r.p || '')}</span><span class="muted">· ${esc(fmtDate(r.a))}</span></div>
       <p class="nstem kh">${esc(r.s || '')}${(r.s || '').length >= 170 ? '…' : ''}</p>
+      <div data-tip="${esc(r.k)}"></div>
       <div class="notebox"><label for="nn-${esc(r.k)}">My note</label><textarea id="nn-${esc(r.k)}" data-nkey="${esc(r.k)}" maxlength="2000" rows="3">${esc(r.t)}</textarea><span class="muted saved" aria-live="polite"></span></div>
-      <div class="actions"><span></span><button class="btn sm ghost" type="button" data-ndel="${esc(r.k)}">Delete this note</button></div></article>`).join('')}</div>`}`;
+      <div class="actions"><span></span><button class="btn sm ghost" type="button" data-ndel="${esc(r.k)}">Delete this note</button></div></article>`).join('')}</div>`}
+    <section class="card" aria-label="Keep your notes safe"><h2>Keep your notes forever</h2><p class="muted">Your notes are stored on this device, only for you. To keep them if you change phone or the browser is cleaned, save a backup file now and then. To get them back, press Restore and choose that file.</p>
+      <div class="actions"><span></span><span style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn sm" id="nbk" type="button">Save a backup file</button><button class="btn sm" id="nrs" type="button">Restore from a backup</button></span></div><input type="file" id="nfile" accept=".json,application/json" hidden></section>`;
     const go = document.getElementById('ngo'); if (go) go.onclick = () => { location.hash = '#/'; };
+    const bk = document.getElementById('nbk'); if (bk) bk.onclick = () => MQ.download('dr-medical-quiz-notes.json', JSON.stringify({ app: 'drmq-notes', v: 1, user: S.me.user.username || '', saved: new Date().toISOString(), notes: loadNotes() }), 'application/json');
+    const rsb = document.getElementById('nrs'), nf = document.getElementById('nfile'); if (rsb) rsb.onclick = () => nf.click();
+    if (nf) nf.onchange = async () => {
+      const f = nf.files[0]; if (!f) return;
+      try {
+        const j = JSON.parse(await f.text()), inc = j && j.app === 'drmq-notes' && j.notes && typeof j.notes === 'object' ? j.notes : null; if (!inc) throw new Error('bad');
+        const m = loadNotes(); let n = 0;
+        for (const [k, v] of Object.entries(inc)) { if (!v || typeof v.t !== 'string' || !v.t.trim() || !k.includes('|')) continue; if (!m[k] || String(m[k].a || '') < String(v.a || '')) { m[k] = { t: v.t.slice(0, 2000), s: String(v.s || '').slice(0, 170), p: String(v.p || ''), a: String(v.a || new Date().toISOString()) }; n++; } }
+        MQ.store.set(notesKey(), JSON.stringify(m)); toast(n + ' note' + (n === 1 ? '' : 's') + ' restored'); renderNotes();
+      } catch { toast('That file is not a notes backup.'); }
+    };
+    /* the memory tip of every noted question, loaded after the page is shown (the quiz is fetched once per subject) */
+    (async () => {
+      for (const sid of [...new Set(rows.map(r => r.sid))].filter(id => subjects.some(x => x.id === id && x.access))) {
+        const qs = await questionsOf(sid); if (location.hash !== '#/notes') return;
+        const byId = new Map(qs.map(q => [String(q.id), q]));
+        view.querySelectorAll('[data-tip]').forEach(el => { const k = el.dataset.tip; if (!k.startsWith(sid + '|')) return; const q = byId.get(k.slice(sid.length + 1)); if (q && q.mnemonic) el.innerHTML = mnemBox(q); });
+      }
+    })();
     view.querySelectorAll('textarea[data-nkey]').forEach(ta => {
       const saved = ta.parentElement.querySelector('.saved'); let tm;
       const save = () => { clearTimeout(tm); const m = loadNotes(), k = ta.dataset.nkey; if (!m[k]) return; if (!ta.value.trim()) { delete m[k]; saved.textContent = 'Note removed'; } else { m[k].t = ta.value.slice(0, 2000); m[k].a = new Date().toISOString(); saved.textContent = 'Saved ✓'; } MQ.store.set(notesKey(), JSON.stringify(m)); };
@@ -716,6 +806,8 @@
   function route() {
     if (!S.cfg) return;
     if (!S.me) return renderLanding();
+    if (S.screen === 'quiz') saveResume(); // leaving a quiz in progress keeps its place
+    keepStorage();
     const h = location.hash.replace(/^#\/?/, ''); S.screen = null; S.quiz = null;
     if (h === 'account') return renderAccount();
     if (h === 'progress' && S.me.user.role !== 'guest') return renderProgress();

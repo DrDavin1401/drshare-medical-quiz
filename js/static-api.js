@@ -129,7 +129,30 @@
       const all = (doc.topics = doc.topics || {}), mine = (all[b.sid] = all[b.sid] || {});
       for (const [name, v] of Object.entries(b.topics).slice(0, 60)) { const c = (mine[String(name).slice(0, 60)] = mine[String(name).slice(0, 60)] || [0, 0]); c[0] += Math.max(0, Math.round(+v[0] || 0)); c[1] += Math.max(0, Math.round(+v[1] || 0)); }
     }
-    MQ.store.set(progKey(ses.u), JSON.stringify(doc)); return { ok: true };
+    MQ.store.set(progKey(ses.u), JSON.stringify(doc)); sendActivity(ses, entry, b.exam); return { ok: true };
+  }
+  /* Activity: when the host has the Google counter, each finished quiz is reported (username, quiz, score) so the admin console can show who practises.
+     A failed send (offline) waits in a small queue and goes out with the next one. Guests are never reported. */
+  const ACTQ = 'mq_actq';
+  function sendActivity(ses, entry, exam) {
+    if (ses.guest || !ses.dk || !siteCache || !siteCache.deviceUrl) return;
+    const sub = (siteCache.subjects || []).find(s => s.id === entry.sid);
+    let q = []; try { q = JSON.parse(MQ.store.get(ACTQ) || '[]'); } catch {}
+    q.push({ u: ses.u, k: ses.dk, q: sub ? sub.name : entry.sid, m: entry.mode, ok: entry.ok, n: entry.total, t: entry.t, p: exam && typeof exam === 'object' ? !!exam.pass : null });
+    q = q.slice(-40); MQ.store.set(ACTQ, JSON.stringify(q));
+    (async () => {
+      const left = [];
+      for (const rec of q) {
+        if (rec.u !== ses.u) { left.push(rec); continue; } // another account's report waits for that account (its key is needed)
+        try { const r = await actCall(siteCache.deviceUrl, rec); if (!r || (r.ok !== true && r.error !== 'proof' && r.error !== 'bad')) left.push(rec); } catch { left.push(rec); }
+      }
+      MQ.store.set(ACTQ, JSON.stringify(left.slice(-40)));
+    })();
+  }
+  async function actCall(url, rec) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+    try { const r = await fetch(url, { method: 'POST', body: JSON.stringify({ a: 'log', ...rec }), signal: ctl.signal }); return await r.json(); }
+    finally { clearTimeout(t); }
   }
   const b64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   async function payrequest(b) {

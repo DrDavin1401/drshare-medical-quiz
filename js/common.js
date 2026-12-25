@@ -103,7 +103,7 @@ const MQ = (() => {
 })();
 
 /* Khmer text needs tall lines (stacked vowels and sub-letters). Any element whose own text holds Khmer letters gets class "kh"
-   (Kh Ang Midnight first, tall line spacing), also for screens drawn later. */
+   (Kh Ang ChittBous first, tall line spacing), also for screens drawn later. */
 (() => {
   const KH = /[\u1780-\u17FF]/, SKIP = /^(SCRIPT|STYLE|TEXTAREA|OPTION)$/;
   const mark = () => {

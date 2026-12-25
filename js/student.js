@@ -69,7 +69,7 @@
     if (!S.me) { nav.innerHTML = ''; return; }
     const h = location.hash;
     if (S.me.user.role === 'guest') { nav.innerHTML = '<a href="#/" class="on">Library</a><button type="button" id="signout">Sign in</button>'; document.getElementById('signout').onclick = signOut; return; }
-    nav.innerHTML = `<a href="#/" class="${!h || h === '#/' || h.startsWith('#/s/') ? 'on' : ''}">Library</a><a href="#/account" class="${h === '#/account' ? 'on' : ''}">Account</a>` +
+    nav.innerHTML = `<a href="#/" class="${!h || h === '#/' || h.startsWith('#/s/') ? 'on' : ''}">Library</a><a href="#/progress" class="${h === '#/progress' ? 'on' : ''}">Progress</a><a href="#/account" class="${h === '#/account' ? 'on' : ''}">Account</a>` +
       (S.me.user.role === 'admin' ? '<a href="/admin.html">Admin</a>' : '') + '<button type="button" id="signout">Sign out</button>';
     document.getElementById('signout').onclick = signOut;
   }
@@ -216,7 +216,7 @@
     const c = S.cfg, tabs = [['in', 'Sign in'], ...(c.allowSignup ? [['new', 'Create account']] : []), ['req', 'Request access']];
     if (!tabs.some(t => t[0] === S.tab)) S.tab = 'in';
     view.innerHTML = `
-    <section class="hero"><span class="label">Medical exam practice</span><h1${c.heroTitle ? ' class="kh" lang="km"' : ''}>${esc(c.heroTitle || c.appName)}</h1>
+    <section class="hero"><span class="label">Medical exam practice</span>${c.heroTitle ? `<h1 class="kh" lang="km">${esc(c.heroTitle)}</h1>` : `<h1 class="sronly">${esc(c.appName)}</h1>`}
       <p class="sub">${esc(c.tagline)}</p>
       ${c.welcome ? `<p class="sub wish">${esc(c.welcome)}</p>` : ''}</section>
     <section class="card narrow" style="max-width:520px" aria-label="Account">
@@ -504,7 +504,9 @@
     const results = z.items.filter(x => x.done && (z.mode !== 'exam' || x.pick.length)).map(x => ({ id: x.id, ok: !!x.ok })); // unanswered exam questions are not saved as "seen"
     if (results.length) { // keep the local history current, then save online
       for (const r of results) { const h = S.subj.history[r.id] || [0, 0, 0]; h[0]++; if (r.ok) { h[1]++; h[2] = 0; } else h[2] = 1; S.subj.history[r.id] = h; }
-      saveProgress({ sid: S.subj.subject.id, mode: z.mode, results });
+      const topics = {}; for (const it of z.items) if (it.done && (z.mode !== 'exam' || it.pick.length)) { const t = topicOf(Q(it.id)), c = (topics[t] = topics[t] || [0, 0]); c[1]++; if (it.ok) c[0]++; }
+      const rightN = results.filter(r => r.ok).length, exam = z.mode === 'exam' ? { n: z.items.length, pass: z.items.length > 0 && 100 * rightN / z.items.length >= (S.cfg.passMark || 50) } : undefined;
+      saveProgress({ sid: S.subj.subject.id, mode: z.mode, results, topics, exam });
     }
   }
   async function saveProgress(p) {
@@ -612,12 +614,53 @@
     if (pre) document.getElementById('pay').scrollIntoView();
   }
 
+  /* ---------- my progress: numbers, 14-day chart, quizzes, topics to improve, recent sessions ---------- */
+  const dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const tone = v => (v >= 70 ? 'good' : v >= 50 ? 'mid' : 'low');
+  function renderProgress() {
+    renderNav();
+    const { subjects, progress } = S.me, d = S.me.dash || { log: S.me.log || [], topics: {} }, log = d.log || [], pass = S.cfg.passMark || 50;
+    const sum = (a, f) => a.reduce((s, x) => s + f(x), 0), name = id => { const s = subjects.find(x => x.id === id); return s ? s.name : id; };
+    let seen = 0, right = 0, review = 0; for (const p of Object.values(progress || {})) { seen += p.seen; right += p.correct; review += p.missed; }
+    const answered = sum(log, l => l.total), acc = answered ? Math.round(100 * sum(log, l => l.ok) / answered) : null;
+    const perDay = {}; for (const l of log) { const k = dayKey(new Date(l.t)); perDay[k] = (perDay[k] || 0) + l.total; }
+    const today = new Date(), cur = new Date(today); if (!perDay[dayKey(cur)]) cur.setDate(cur.getDate() - 1);
+    let streak = 0; while (perDay[dayKey(cur)]) { streak++; cur.setDate(cur.getDate() - 1); }
+    const days = []; for (let i = 13; i >= 0; i--) { const x = new Date(today); x.setDate(x.getDate() - i); days.push({ x, n: perDay[dayKey(x)] || 0 }); }
+    const top = Math.max(5, ...days.map(z => z.n));
+    const exams = log.filter(l => l.mode === 'exam'), passed = exams.filter(l => (l.exam ? l.exam.pass : l.total && 100 * l.ok / l.total >= pass)).length;
+    const quizzes = subjects.filter(s => (progress[s.id] || {}).seen).map(s => { const p = progress[s.id]; return { s, p, cov: s.qcount ? Math.min(100, Math.round(100 * p.seen / s.qcount)) : 0, ok: Math.round(100 * p.correct / p.seen) }; });
+    const tp = []; for (const [sid, m] of Object.entries(d.topics || {})) for (const [t, v] of Object.entries(m)) if (v[1] >= 5 && t !== 'General' && subjects.some(s => s.id === sid)) tp.push({ sid, t, n: v[1], pct: Math.round(100 * v[0] / v[1]) });
+    tp.sort((a, b) => a.pct - b.pct || b.n - a.n); const weak = tp.filter(x => x.pct < 85).slice(0, 6), strong = tp.slice().reverse().filter(x => x.pct >= 70).slice(0, 4);
+    const msg = !log.length && !seen ? 'Start a quiz and your results will appear here.' : `${streak ? streak + '-day streak. ' : ''}${seen} question${seen === 1 ? '' : 's'} practised so far.`;
+    view.innerHTML = `<section class="hero"><span class="label">My progress</span><h1>Hello, ${esc(firstName(S.me.user.name))}</h1><p class="sub">${esc(msg)}</p></section>
+    ${!log.length && !seen ? '<section class="card"><h2>No results yet</h2><p class="muted">Finish a practice or exam quiz and this page fills with your score, streak and the topics to improve.</p><div><button class="btn primary" data-go type="button">Go to the library</button></div></section>' : `
+    <div class="ptiles">
+      <div class="ptile"><b>${seen}</b><span>Questions practised</span><small>${right} right last time${review ? ' · ' + review + ' to review' : ''}</small></div>
+      <div class="ptile ${acc === null ? '' : tone(acc)}"><b>${acc === null ? '–' : acc + '%'}</b><span>Accuracy</span><small>last ${log.length} session${log.length === 1 ? '' : 's'}</small></div>
+      <div class="ptile"><b>${streak}</b><span>Day streak</span><small>${Object.keys(perDay).length} active day${Object.keys(perDay).length === 1 ? '' : 's'}</small></div>
+      <div class="ptile"><b>${passed} / ${exams.length}</b><span>Exams passed</span><small>pass mark ${pass}%</small></div></div>
+    <section class="card"><h2>Last 14 days</h2><div class="pbars" role="img" aria-label="Questions answered each day in the last 14 days">${days.map((z, i) => `<div class="pbar${i === 13 ? ' today' : ''}" title="${esc(z.x.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}: ${z.n} questions"><i class="${z.n ? '' : 'zero'}" style="height:${z.n ? Math.max(7, Math.round(100 * z.n / top)) : 3}%"></i><span>${z.x.getDate()}</span></div>`).join('')}</div><p class="muted">Questions answered each day. Today is highlighted.</p></section>
+    ${quizzes.length ? `<section class="card"><h2>My quizzes</h2><div class="stack">${quizzes.map(q => `<div class="prow"><div class="ptxt"><b>${esc(q.s.name)}</b><span class="muted">${q.p.seen} of ${q.s.qcount} questions practised · <b class="${tone(q.ok)}">${q.ok}% right</b> last time${q.p.missed ? ' · ' + q.p.missed + ' to review' : ''}</span><div class="bar" aria-hidden="true"><i style="width:${q.cov}%"></i></div></div><button class="btn sm" data-open="${esc(q.s.id)}" type="button">Practise</button></div>`).join('')}</div></section>` : ''}
+    <section class="card"><h2>Topics to improve</h2>${weak.length ? `<div class="stack">${weak.map((x, i) => `<div class="prow"><div class="ptxt"><b class="kh">${esc(x.t)}</b><span class="muted">${esc(name(x.sid))} · ${x.n} answered · <b class="${tone(x.pct)}">${x.pct}% right</b></span><div class="bar ${tone(x.pct)}" aria-hidden="true"><i style="width:${x.pct}%"></i></div></div><button class="btn sm primary" data-pt="${i}" type="button">Practise</button></div>`).join('')}</div>`
+      : `<p class="muted">${tp.length ? 'Great work: every topic you practised is above 85%.' : 'Topic scores appear after you finish quizzes that have topics (at least 5 answers in a topic).'}</p>`}
+      ${strong.length ? `<div class="stack gap6"><span class="label">Your strongest topics</span><div class="chips">${strong.map(x => `<span class="chip on kh">${esc(x.t)} <span class="mono">${x.pct}%</span></span>`).join('')}</div></div>` : ''}</section>
+    <section class="card"><h2>Recent sessions</h2><div class="tablewrap"><table><thead><tr><th>When</th><th>Quiz</th><th>Mode</th><th class="num">Score</th></tr></thead><tbody>${log.slice(0, 8).map(l => {
+      const pct = l.total ? Math.round(100 * l.ok / l.total) : 0, res = l.mode === 'exam' ? ((l.exam ? l.exam.pass : pct >= pass) ? ' <span class="badge good">Passed</span>' : ' <span class="badge bad">Failed</span>') : '';
+      return `<tr><td>${esc(MQ.fmtDateTime(l.t))}</td><td>${esc(name(l.sid))}</td><td>${l.mode === 'exam' ? 'Exam' : 'Practice'}</td><td class="num">${l.ok} / ${l.total} <span class="muted">(${pct}%)</span>${res}</td></tr>`; }).join('')}</tbody></table></div></section>`}`;
+    view.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { location.hash = '#/'; });
+    view.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { location.hash = '#/s/' + b.dataset.open; });
+    view.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { const x = weak[+b.dataset.pt]; S.preTopics = [x.t]; location.hash = '#/s/' + x.sid; });
+    window.scrollTo({ top: 0 });
+  }
+
   /* ---------- routing and start ---------- */
   function route() {
     if (!S.cfg) return;
     if (!S.me) return renderLanding();
     const h = location.hash.replace(/^#\/?/, ''); S.screen = null; S.quiz = null;
     if (h === 'account') return renderAccount();
+    if (h === 'progress' && S.me.user.role !== 'guest') return renderProgress();
     if (h.startsWith('s/')) return openSubject(h.slice(2));
     renderLibrary();
   }

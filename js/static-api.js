@@ -102,7 +102,7 @@
     const reqs = json(REQ + '_' + ses.u, []).map(r => ({ t: r.t, items: r.items, amount: r.amount, currency: st.currency,
       status: (r.items === 'all' ? subjects.filter(s => s.level === 'paid') : subjects.filter(s => r.items.includes(s.id))).every(s => s.access) ? 'approved' : 'pending' }));
     const files = (st.files || []).map(f => ({ ...f, access: faccess(f, ses) }));
-    return { user: pubUser(ses), subjects, files, progress: summary(doc), log: (doc.log || []).slice(0, 15), payments: reqs };
+    return { user: pubUser(ses), subjects, files, progress: summary(doc), log: (doc.log || []).slice(0, 15), dash: { log: doc.log || [], topics: doc.topics || {} }, payments: reqs };
   }
   async function subject(id) {
     const ses = sess(); if (!ses) throw err('Please sign in.', 401);
@@ -122,7 +122,13 @@
     const ses = sess(); if (!ses) throw err('Please sign in.', 401);
     const doc = prog(ses.u), sub = (doc.subjects[b.sid] = doc.subjects[b.sid] || { h: {} }); let ok = 0;
     for (const r of b.results || []) { const h = sub.h[r.id] || [0, 0, 0]; h[0]++; if (r.ok) { h[1]++; h[2] = 0; ok++; } else h[2] = 1; sub.h[r.id] = h; }
-    doc.log = [{ t: new Date().toISOString(), sid: b.sid, mode: b.mode, ok, total: (b.results || []).length }, ...(doc.log || [])].slice(0, 100);
+    const entry = { t: new Date().toISOString(), sid: b.sid, mode: b.mode, ok, total: (b.results || []).length };
+    if (b.exam && typeof b.exam === 'object') entry.exam = { n: Math.max(0, Math.round(+b.exam.n || 0)), pass: !!b.exam.pass };
+    doc.log = [entry, ...(doc.log || [])].slice(0, 300);
+    if (b.topics && typeof b.topics === 'object') { // running score per topic for the progress page: [right, answered]
+      const all = (doc.topics = doc.topics || {}), mine = (all[b.sid] = all[b.sid] || {});
+      for (const [name, v] of Object.entries(b.topics).slice(0, 60)) { const c = (mine[String(name).slice(0, 60)] = mine[String(name).slice(0, 60)] || [0, 0]); c[0] += Math.max(0, Math.round(+v[0] || 0)); c[1] += Math.max(0, Math.round(+v[1] || 0)); }
+    }
     MQ.store.set(progKey(ses.u), JSON.stringify(doc)); return { ok: true };
   }
   const b64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

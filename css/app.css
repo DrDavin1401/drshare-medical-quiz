@@ -1,16 +1,17 @@
-/* Dr.Share Medical Quiz: shared styles. Professional blue; Khmer text uses Kh Ang Midnight. */
-@font-face { font-family: "Kh Ang Midnight"; src: url("../fonts/KhAngMidnight.otf") format("opentype"); font-weight: 100 900; font-display: swap; unicode-range: U+1780-17FF, U+19E0-19FF, U+200B-200D; }
+/* Dr.Medical Quiz: shared styles. Professional blue; Khmer text uses Kh Ang ChittBous. */
+@font-face { font-family: "Kh Ang ChittBous"; src: url("../fonts/KhAngChittBous.ttf") format("truetype"); font-weight: 100 900; font-display: swap; unicode-range: U+1780-17FF, U+19E0-19FF, U+200B-200D; }
 
 :root {
   --accent-base: #1d5fd1;
-  --bg: #eef3fa; --surface: #ffffff; --surface-2: #f6f9fd; --ink: #0f1f3a; --muted: #566987; --line: #d3ddee;
+  --bg: #f1f4f9; --surface: #ffffff; --surface-2: #f6f8fc; --ink: #0f1f3a; --muted: #566987; --line: #d9e0ec;
+  --navy: #0a2150; --navy-2: #0f2f6b;
   --primary: var(--accent-base); --on-primary: #ffffff;
   --accent: var(--accent-base);
   --accent-soft: color-mix(in srgb, var(--accent-base) 11%, var(--surface));
   --accent-line: color-mix(in srgb, var(--accent-base) 35%, var(--surface));
   --good: #157a46; --good-bg: #e0f3e8; --bad: #b3322a; --bad-bg: #fbe6e3; --warn: #8a5a0b; --warn-bg: #fbefd5;
-  --font-display: "Space Grotesk", "Kh Ang Midnight", "Segoe UI", system-ui, sans-serif;
-  --font-body: "Inter", "Kh Ang Midnight", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Kh Ang ChittBous", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Kh Ang ChittBous", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
   --radius: 12px; --shadow: 0 1px 2px rgba(15, 31, 58, .06), 0 6px 20px rgba(15, 31, 58, .05);
   color-scheme: light;
@@ -140,7 +141,7 @@ dialog .dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wra
 .review .ic { font-weight: 700; } .review .ic.ok { color: var(--good); } .review .ic.no { color: var(--bad); }
 .review .sum { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .review details[open] .sum { display: block; }
 .review .body { padding: 0 14px 14px 46px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; } .review .ans b { color: var(--good); } .review .yours.no b { color: var(--bad); }
-.kh, :lang(km) { font-family: "Kh Ang Midnight", var(--font-body); line-height: 1.9; }
+.kh, :lang(km) { font-family: "Kh Ang ChittBous", var(--font-body); line-height: 1.9; }
 .topnav a, .topnav button { white-space: nowrap; }
 @media (max-width: 760px) { .topbar-in { flex-wrap: wrap; row-gap: 4px; } .topnav { margin-left: 0; width: 100%; overflow-x: auto; } }
 @media (max-width: 640px) { .card { padding: 16px; } .subject .qcover { margin: -16px -16px 2px; } .brand small { display: none; } .topnav a, .topnav button { padding: 8px 9px; } .seg button { padding: 8px 12px; } .pay { grid-template-columns: 1fr; } }
@@ -168,9 +169,11 @@ dialog .dlg-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wra
 .opt .mark { width: auto; height: auto; background: none; border-radius: 0; display: block; place-items: unset; }
 .opt .mark:empty { display: none; }
 
-/* welcome wish on the home screens (Khmer, Kh Ang Midnight) */
-.hero p.sub.wish { font-size: 22px; line-height: 1.7; font-weight: 600; color: var(--primary); margin-top: 10px; }
+/* welcome wish on the home screens (Khmer, Kh Ang ChittBous) */
+.hero p.sub.wish { font-size: 22px; line-height: 1.7; font-weight: 600; color: var(--primary); margin-top: 10px; text-wrap: balance; }
 @media (max-width: 640px) { .hero p.sub.wish { font-size: 20px; } }
+/* a heading only screen readers use (home page when no main title is set) */
+.sronly { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* Khmer anywhere (added automatically by common.js to any element that holds Khmer letters): tall lines so stacked marks never touch, wrap long words, never push the page sideways */
 .kh { overflow-wrap: anywhere; }
 h1.kh, h2.kh, h3.kh, h4.kh { line-height: 1.75; }
@@ -270,3 +273,41 @@ h1.kh, h2.kh, h3.kh, h4.kh { line-height: 1.75; }
 .realcard .btn.primary { background: #fff; border-color: #fff; color: #0c3a86; font-weight: 700; position: relative; z-index: 1; }
 .realcard .btn.primary:hover:not(:disabled) { background: #ffe9a8; color: #0c3a86; }
 @media (max-width: 720px) { .realcard { grid-template-columns: 1fr; } .realcard h2 { font-size: 22px; } .realcard .btn { width: 100%; } }
+
+/* professional look: navy top bar and banner, clean white cards on a soft grey page */
+.topbar { background: linear-gradient(180deg, var(--navy) 0%, var(--navy-2) 100%); border-bottom: 0; backdrop-filter: none; box-shadow: 0 2px 14px rgba(8, 24, 60, .3); }
+.topbar .brand, .topbar .brand b { color: #fff; }
+.topbar .brand small { color: rgba(255, 255, 255, .7); }
+.topbar .mark { background: linear-gradient(135deg, #3b82f6, #1d5fd1); box-shadow: 0 0 0 2px rgba(255, 255, 255, .2); }
+.topbar .topnav a, .topbar .topnav button { color: rgba(255, 255, 255, .82); }
+.topbar .topnav a:hover, .topbar .topnav button:hover, .topbar .topnav .on { background: rgba(255, 255, 255, .15); color: #fff; }
+.hero { position: relative; overflow: hidden; padding: 28px 26px; border-radius: 18px; color: #fff; box-shadow: 0 10px 30px rgba(10, 33, 80, .22);
+  background: radial-gradient(560px 230px at 94% -12%, rgba(125, 175, 255, .40), transparent 70%), radial-gradient(420px 200px at 0% 112%, rgba(255, 255, 255, .09), transparent 70%),
+    linear-gradient(135deg, var(--navy) 0%, color-mix(in srgb, var(--accent-base) 58%, var(--navy)) 100%); }
+.hero .label { color: rgba(255, 255, 255, .74); }
+.hero h1 { color: #fff; }
+.hero p.sub { color: rgba(255, 255, 255, .86); }
+.hero p.sub.wish { color: #ffd36b; }
+.card { box-shadow: 0 1px 2px rgba(15, 31, 58, .05), 0 8px 24px rgba(15, 31, 58, .06); }
+@media (max-width: 1000px) { .topbar-in { flex-wrap: wrap; row-gap: 4px; } .topnav { margin-left: 0; width: 100%; overflow-x: auto; } }
+@media (max-width: 640px) { .hero { padding: 22px 18px; border-radius: 16px; } }
+/* my progress page */
+.ptiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.ptile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); border-top: 4px solid var(--accent); min-width: 0; }
+.ptile b { font-family: var(--font-display); font-size: 32px; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--ink); }
+.ptile span { font-weight: 600; font-size: 14px; } .ptile small { color: var(--muted); font-size: 12.5px; }
+.ptile.good { border-top-color: var(--good); } .ptile.mid { border-top-color: #d99a1c; } .ptile.low { border-top-color: var(--bad); }
+.pbars { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 6px; align-items: end; height: 150px; padding-top: 6px; }
+.pbar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; height: 100%; min-width: 0; }
+.pbar i { display: block; width: 100%; max-width: 30px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 75%, #fff), var(--accent)); border-radius: 6px 6px 3px 3px; }
+.pbar i.zero { background: var(--line); }
+.pbar span { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pbar.today span { color: var(--accent); font-weight: 700; } .pbar.today i:not(.zero) { box-shadow: 0 0 0 3px var(--accent-soft); }
+.prow { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--line); } .prow:last-child { border-bottom: 0; padding-bottom: 0; }
+.prow .ptxt { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; } .prow .ptxt b.good, .prow .ptxt b.mid, .prow .ptxt b.low { font-weight: 700; }
+b.good { color: var(--good); } b.mid { color: var(--warn); } b.low { color: var(--bad); }
+.bar.good i { background: var(--good); } .bar.mid i { background: #d99a1c; } .bar.low i { background: var(--bad); }
+@media (max-width: 720px) { .ptiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ptile b { font-size: 28px; } .pbars { gap: 3px; } .prow { flex-wrap: wrap; } .prow .btn { width: 100%; } }
+/* admin tabs: wrap on tablets, thin scroll (no visible bar) on phones */
+@media (min-width: 641px) and (max-width: 1000px) { .topnav { flex-wrap: wrap; overflow-x: visible; } }
+@media (max-width: 640px) { .topnav { scrollbar-width: none; } .topnav::-webkit-scrollbar { display: none; } }

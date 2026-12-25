@@ -205,19 +205,19 @@ h1.kh, h2.kh, h3.kh, h4.kh { line-height: 1.75; }
 .verdictbar b { font-family: var(--font-display); font-size: 22px; letter-spacing: .04em; }
 .verdictbar.pass { background: var(--good-bg); color: var(--good); border: 1px solid var(--good); } .verdictbar.fail { background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); }
 
-/* fresh blue question card: blue panel, white answer buttons so they stand out */
-.card.qcard { background: linear-gradient(180deg, color-mix(in srgb, var(--accent-base) 64%, #ffffff) 0%, color-mix(in srgb, var(--accent-base) 46%, #ffffff) 100%); border-color: color-mix(in srgb, var(--accent-base) 78%, #ffffff); }
-.qcard .bar { background: rgba(255, 255, 255, .55); }
-.qcard .tag { background: #ffffff; }
-.qcard .meta, .qcard .muted, .qcard .label { color: color-mix(in srgb, var(--ink) 88%, var(--accent-base)); }
+/* fresh-blue question card (the same blue as the home banners): white font, white answer buttons so they stand out */
+.card.qcard { background: linear-gradient(160deg, #1f66d9 0%, #123f9c 100%); border-color: #4b86e6; color: #ffffff; }
+.qcard .bar { background: rgba(255, 255, 255, .28); } .qcard .bar > i { background: #ffd36b; }
+.qcard .tag { background: #ffffff; color: #1d5fd1; }
+.qcard .meta, .qcard .muted, .qcard .label { color: rgba(255, 255, 255, .88); }
+.qcard .opt { color: var(--ink); }
 .qcard .opt:not(.good):not(.bad):not([aria-pressed="true"]) { background: #ffffff; }
-.qcard .fb { background: #ffffff; }
-.qcard .btn.ghost { color: var(--ink); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .card.qcard { background: linear-gradient(180deg, color-mix(in srgb, var(--accent-base) 62%, var(--surface)) 0%, color-mix(in srgb, var(--accent-base) 42%, var(--surface)) 100%); border-color: var(--accent-line); }
-  :root:not([data-theme="light"]) .qcard .bar { background: color-mix(in srgb, var(--accent-base) 30%, var(--surface)); }
-  :root:not([data-theme="light"]) .qcard .tag, :root:not([data-theme="light"]) .qcard .fb { background: var(--surface); }
-  :root:not([data-theme="light"]) .qcard .opt:not(.good):not(.bad):not([aria-pressed="true"]) { background: var(--surface); }
-  :root:not([data-theme="light"]) .qcard .meta, :root:not([data-theme="light"]) .qcard .muted { color: var(--muted); } }
+.qcard .fb { background: #ffffff; color: var(--ink); } .qcard .fb .muted { color: var(--muted); }
+.qcard .btn.ghost { color: #ffffff; }
+.qcard .btn.primary { background: #ffffff; color: #123f9c; border-color: #ffffff; } .qcard .btn.primary:hover:not(:disabled) { background: #eaf1ff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .card.qcard { background: linear-gradient(160deg, #1a52b3 0%, #0d2c70 100%); border-color: #2f64c4; color: #ffffff; }
+  :root:not([data-theme="light"]) .qcard .tag, :root:not([data-theme="light"]) .qcard .fb { background: var(--surface); color: var(--ink); }
+  :root:not([data-theme="light"]) .qcard .opt:not(.good):not(.bad):not([aria-pressed="true"]) { background: var(--surface); } }
 
 /* exam time bar: a countdown for the question and one for the whole exam */
 .timebar.exam { gap: 8px; padding: 6px 10px; } .timebar .tgrp { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }

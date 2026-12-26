@@ -1,5 +1,5 @@
 // Offline shell for the phone app. Quiz questions are cached by the app itself after sign-in.
-const VERSION = 'mq-my49q33t';
+const VERSION = 'mq-my4blx9g';
 const SCOPE = self.registration.scope;
 const u = p => new URL(p, SCOPE).href;
 const SHELL = ['', 'index.html', 'config.js', 'css/app.css', 'js/common.js', 'js/static-api.js', 'js/student.js', 'js/inflate.js', 'fonts/KhAngChittBous.ttf',

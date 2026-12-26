@@ -187,22 +187,22 @@
     pickBtns.forEach(b => b.onclick = () => spin(+b.dataset.pick));
   }
 
-  /* ---------- real exam: 100 random questions from the whole DES quiz, 100 minutes in all, 1 minute for each question ---------- */
-  const REAL = { id: 'des-examination-uhs', n: 100 };
+  /* ---------- real exam: 100 random questions from one university's whole DES quiz, 100 minutes in all, 1 minute for each question ---------- */
+  const REAL = { n: 100, quizzes: { 'des-examination-uhs': 'UHS', 'des-iu': 'IU' } };
   function realBanner() {
-    const list = S.me ? S.me.subjects : (S.cfg.subjects || []), sub = list.find(x => x.id === REAL.id);
-    if (!sub || sub.qcount < REAL.n) return '';
-    const guest = !S.me || S.me.user.role === 'guest', ok = S.me && sub.access;
-    const btn = ok ? '<button class="btn primary big" data-real type="button">Start the real exam</button>' : guest ? '<button class="btn primary big" data-realsign type="button">Sign in to take the exam</button>' : '<button class="btn primary big" data-realunlock type="button">Get access</button>';
+    const list = S.me ? S.me.subjects : (S.cfg.subjects || []), subs = Object.keys(REAL.quizzes).map(id => list.find(x => x.id === id)).filter(s => s && s.qcount >= REAL.n);
+    if (!subs.length) return '';
+    const guest = !S.me || S.me.user.role === 'guest', open = S.me ? subs.filter(s => s.access) : [];
+    const btn = open.length ? open.map(s => `<button class="btn primary big" data-real="${s.id}" type="button">Start the ${REAL.quizzes[s.id]} exam</button>`).join('') : guest ? '<button class="btn primary big" data-realsign type="button">Sign in to take the exam</button>' : `<button class="btn primary big" data-realunlock="${subs[0].id}" type="button">Get access</button>`;
     const mine = mineBtn(list);
     return `<section class="card realcard" aria-label="Real exam"><div><span class="label">Like the real exam</span><h2>Real exam · ${REAL.n} random questions</h2>
-      <p>Drawn from all ${sub.qcount.toLocaleString('en-US')} DES questions mixed together. Answers and your score come at the end.</p>
+      <p>DES exam of ${subs.map(s => `${REAL.quizzes[s.id]} (${s.qcount.toLocaleString('en-US')} questions)`).join(' or ')}, all subjects mixed. Answers and your score come at the end.</p>
       <div class="rfacts"><div><b>${REAL.n}</b><span>questions</span></div><div><b>${REAL.n}</b><span>minutes</span></div><div><b>1</b><span>minute for each question</span></div></div></div><div class="rbtns">${btn}${mine}</div></section>`;
   }
   function wireReal() {
-    view.querySelectorAll('[data-real]').forEach(b => b.onclick = () => { S.real = true; location.hash = '#/s/' + REAL.id; });
+    view.querySelectorAll('[data-real]').forEach(b => b.onclick = () => { S.real = b.dataset.real; location.hash = '#/s/' + S.real; });
     view.querySelectorAll('[data-realsign]').forEach(b => b.onclick = () => { if (S.me) signOut(); else window.scrollTo({ top: 0, behavior: 'smooth' }); });
-    view.querySelectorAll('[data-realunlock]').forEach(b => b.onclick = () => { S.unlock = REAL.id; location.hash = '#/account'; });
+    view.querySelectorAll('[data-realunlock]').forEach(b => b.onclick = () => { S.unlock = b.dataset.realunlock; location.hash = '#/account'; });
     view.querySelectorAll('[data-myspec]').forEach(b => b.onclick = () => goSpecExam(+b.dataset.myspec));
   }
   /* a real exam in one specialty (the one the student will sit): up to 100 questions of that specialty, 1 minute each; the choice is remembered */
@@ -342,7 +342,7 @@
   /* ---------- subject: setup ---------- */
   const cacheKey = id => `mq_cache_${S.me.user.username}_${id}`;
   async function openSubject(id) {
-    const real = S.real && id === REAL.id; S.real = false; // came from the Real exam button
+    const real = S.real === id; S.real = null; // came from a Real exam button
     const spec = Number.isInteger(S.specExam) && SPEC[S.specExam] && SPEC[S.specExam][3][0] === id ? S.specExam : null; S.specExam = null; // came from "Real exam in this specialty"
     loading('Opening the quiz…');
     try {

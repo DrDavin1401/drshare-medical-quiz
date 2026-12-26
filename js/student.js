@@ -6,6 +6,21 @@
   const LET = 'ABCDEFGHIJ';
   const STATIC = !!window.MQ_STATIC; // GitHub website mode: no server
   const tgLink = (msg) => { const l = (S.cfg.payment || {}).link || ''; return /t\.me\//.test(l) ? l.replace(/\?.*$/, '') + '?text=' + encodeURIComponent(msg) : ''; };
+  // The shop bot (payment.botUrl) sells accounts. "@name" typed as the host's link is turned into a real web address.
+  const tgAddr = v => { const l = String(v || '').trim(); return /^@\w{3,32}$/.test(l) ? 'https://t.me/' + l.slice(1) : l; };
+  const botUrl = () => { const l = String((S.cfg.payment || {}).botUrl || '').trim(); return /^https:\/\/t\.me\/\w{3,32}$/.test(l) ? l : ''; };
+  const botPrice = () => S.cfg.allPrice > 0 ? money(S.cfg.allPrice, S.cfg.currency) + per(S.cfg.allDays) : '';
+  const botBox = () => `<div class="botbuy"><b>មិនទាន់មានគណនី? · No account yet?</b>
+    <a class="btn primary big" href="${esc(botUrl())}" target="_blank" rel="noopener">ទិញគណនី · Buy access</a>
+    <span class="hint">${botPrice() ? esc(botPrice()) + ' · ' : ''}In Telegram: press START, then “Buy access”.</span></div>`;
+  const botAccess = locked => { // the "Get access" card when the bot sells the accounts
+    const host = tgAddr((S.cfg.payment || {}).link);
+    return `<div class="stack">
+      <p class="muted">${locked ? 'One payment unlocks everything Premium' + (botPrice() ? ': ' + esc(botPrice()) : '') + '. Buy it from our Telegram bot.' : 'Your account is already open. A friend who needs an account can buy one from our Telegram bot.'}</p>
+      <div><a class="btn big${locked ? ' primary' : ''}" href="${esc(botUrl())}" target="_blank" rel="noopener">ទិញគណនី · Buy access in Telegram</a></div>
+      <p class="hint">In Telegram: press START, then “Buy access”. After payment, the bot sends a username and password.</p>
+      ${/^https:\/\/t\.me\/\w+$/.test(host) ? `<p><a class="btn" href="${esc(host)}" target="_blank" rel="noopener">Message the host on Telegram</a></p>` : ''}</div>`;
+  };
   // after sending a request: show a message (or payment code) to copy or send to the host
   function shareBox(el, title, intro, message) {
     const tg = tgLink(message);
@@ -263,7 +278,8 @@
         <div class="field"><label for="u">Username</label><input id="u" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
         <div class="field"><label for="p">Password</label><input id="p" type="password" autocomplete="current-password"></div>
         <p class="err" id="err" role="alert">${esc(msg || '')}</p><button class="btn primary big" id="go" type="submit">Sign in</button>
-        <p class="hint">No account yet? ${c.allowSignup ? 'Choose “Create account”, or use' : 'Use'} “Request access” and the host will contact you.</p></form>`;
+        ${botUrl() ? botBox() + '<p class="hint">Questions? Use “Request access” and the host will contact you.</p>'
+          : `<p class="hint">No account yet? ${c.allowSignup ? 'Choose “Create account”, or use' : 'Use'} “Request access” and the host will contact you.</p>`}</form>`;
       document.getElementById('u').focus();
       document.getElementById('f').onsubmit = async e => {
         e.preventDefault(); const err = document.getElementById('err'), go = document.getElementById('go'); err.textContent = '';
@@ -735,7 +751,7 @@
     if (!rows.length && !p.qr && !p.link && !p.instructions) return '<p class="muted">The host has not added payment details yet. Please contact the host.</p>';
     return `<div class="stack">${rows.length ? `<dl class="pay">${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>` : ''}
       ${p.qr ? `<img class="qr" src="${esc(MQ.imgUrl(p.qr))}" alt="Payment QR code">` : ''}
-      ${p.link ? `<p><a class="btn" href="${esc(p.link)}" target="_blank" rel="noopener">Message the host on ${esc(p.linkLabel || 'Telegram')}</a></p>` : ''}
+      ${p.link ? `<p><a class="btn" href="${esc(tgAddr(p.link))}" target="_blank" rel="noopener">Message the host on ${esc(p.linkLabel || 'Telegram')}</a></p>` : ''}
       ${p.instructions ? `<p style="white-space:pre-line">${esc(p.instructions)}</p>` : ''}</div>`;
   }
   function renderAccount() {
@@ -749,7 +765,7 @@
     <section class="card narrow"><h2>Profile</h2><dl class="pay"><dt>Name</dt><dd>${esc(user.name)}</dd><dt>Username</dt><dd>${esc(user.username)}</dd><dt>Role</dt><dd>${esc(user.role)}</dd></dl>
       ${accessRows ? `<div class="tablewrap"><table><thead><tr><th>Your access</th><th>Status</th></tr></thead><tbody>${accessRows}</tbody></table></div>` : ''}</section>
     <section class="card narrow" id="pay"><h2>Get access</h2>
-      ${locked.length || canAll ? `
+      ${botUrl() ? botAccess(locked.length) : locked.length || canAll ? `
       <p class="muted">${canAll ? 'One payment unlocks everything Premium: every quiz and every study file. ' : '1. Choose what you want. '}${canAll ? '1.' : '2.'} Pay using the details below. ${canAll ? '2.' : '3.'} ${STATIC ? 'Create your payment code and send it to the host.' : 'Send your payment for approval.'} The host will unlock it${STATIC ? ' after checking your payment' : ''}.</p>
       <div class="stack gap6" id="items">${canAll ? `<label class="toggle"><input type="checkbox" value="all" data-price="${c.allPrice}" checked disabled> <b>Premium: all quizzes and files</b> <span class="muted">${money(c.allPrice, c.currency)}${per(c.allDays)}</span></label>` : ''}
         ${canAll ? '' : locked.map(s => `<label class="toggle"><input type="checkbox" value="${esc(s.id)}" data-price="${s.price}" ${pre === s.id ? 'checked' : ''}> ${esc(s.name)} <span class="muted">${esc(priceText(s))}</span></label>`).join('')}</div>

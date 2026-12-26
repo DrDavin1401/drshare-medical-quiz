@@ -65,6 +65,8 @@ button { cursor: pointer; }
 .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, #000); color: var(--on-primary); }
 .btn.big { padding: 12px 24px; font-size: 16px; } .btn.sm { padding: 5px 11px; font-size: 13px; }
+.botbuy { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: var(--accent-soft); border: 1px solid var(--accent-line); text-align: center; }
+a.btn { display: inline-block; text-decoration: none; text-align: center; }
 .btn.danger { color: var(--bad); } .btn.danger:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
 .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); padding-inline: 8px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }

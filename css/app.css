@@ -259,6 +259,9 @@ h1.kh, h2.kh, h3.kh, h4.kh { line-height: 1.75; }
 .realcard .btn.primary { background: #fff; border-color: #fff; color: #0c3a86; font-weight: 700; position: relative; z-index: 1; }
 .realcard .btn.primary:hover:not(:disabled) { background: #ffe9a8; color: #0c3a86; }
 @media (max-width: 720px) { .realcard { grid-template-columns: 1fr; } .realcard h2 { font-size: 22px; } .realcard .btn { width: 100%; } }
+.rbtns { display: flex; flex-direction: column; gap: 10px; position: relative; z-index: 1; }
+.realcard .btn:not(.primary) { background: transparent; border-color: rgba(255, 255, 255, .7); color: #fff; }
+.realcard .btn:not(.primary):hover:not(:disabled) { background: rgba(255, 255, 255, .16); color: #fff; }
 
 /* professional look: navy top bar and banner, clean white cards on a soft grey page */
 .topbar { background: linear-gradient(180deg, var(--navy) 0%, var(--navy-2) 100%); border-bottom: 0; backdrop-filter: none; box-shadow: 0 2px 14px rgba(8, 24, 60, .3); }

@@ -134,7 +134,7 @@
   }
   function wheelSection() {
     return `<section class="card wheelcard" aria-label="Specialty wheel"><div class="wheelhead"><h2><span class="kh" lang="km">កង់វិល</span> <span class="muted">· Specialty wheel</span></h2>
-      <p class="muted">Spin the wheel to pick one of the ${SPEC.length} specialties, then practise its questions.</p></div>
+      <p class="muted">Spin the wheel, or choose from the list, to pick the specialty you will sit. Then take a real exam in it, or practise its questions.</p></div>
       <div class="wheelgrid"><div class="wheelwrap"><div class="wpointer" aria-hidden="true"></div>${wheelSvg()}<button class="whub" id="spin" type="button" aria-label="Spin the wheel">SPIN</button></div>
       <div class="wres" id="wres" aria-live="polite"></div></div>
       <div class="wpick"><span class="label">Or choose a specialty yourself</span>
@@ -151,14 +151,22 @@
       const guest = !S.me || S.me.user.role === 'guest', ok = sub && S.me && sub.access;
       const close = sub ? `<p class="muted">Closest questions: ${esc(m[1].join(' + '))} · ${esc(QUIZ_LABEL[sub.id] || sub.name)}</p>` : '';
       const act = !sub ? '<p class="muted">No questions for this specialty yet.</p>'
-        : ok ? '<button class="btn primary" data-wprac type="button">Practise this specialty</button>'
+        : ok ? '<button class="btn primary" data-wexam type="button">Real exam in this specialty</button><button class="btn" data-wprac type="button">Practise</button>'
         : guest ? '<button class="btn primary" data-wsign type="button">Sign in to practise</button>' : '<button class="btn primary" data-wunlock type="button">Get access</button>';
       res.style.setProperty('--c', wcol(i));
       res.innerHTML = `<span class="label">Your specialty</span><h3 class="kh" lang="km">${esc(sp[0])}</h3><p class="wfr">${esc(sp[1])}</p>${close}<div class="row" style="justify-content:flex-start;gap:10px">${act}<button class="btn" data-wagain type="button">Spin again</button></div>`;
       const go = res.querySelector('[data-wprac]'); if (go) go.onclick = () => { S.preTopics = m[1]; location.hash = '#/s/' + sub.id; };
+      const ex = res.querySelector('[data-wexam]'); if (ex) ex.onclick = () => goSpecExam(i);
       const si = res.querySelector('[data-wsign]'); if (si) si.onclick = () => { if (S.me) signOut(); else window.scrollTo({ top: 0, behavior: 'smooth' }); };
       const un = res.querySelector('[data-wunlock]'); if (un) un.onclick = () => { S.unlock = m[0]; location.hash = '#/account'; };
       res.querySelector('[data-wagain]').onclick = () => spin();
+      if (m && canNote()) { // remember the choice, and keep the Real exam banner's button in step with it
+        MQ.store.set(specKey(), String(i));
+        const box = view.querySelector('.rbtns'); if (!box) return;
+        const old = box.querySelector('[data-myspec]'); if (old) old.remove();
+        box.insertAdjacentHTML('beforeend', mineBtn(list));
+        const my = box.querySelector('[data-myspec]'); if (my) my.onclick = () => goSpecExam(i);
+      }
     }
     // spin(): random specialty; spin(i): the student chose specialty i from the list, so the wheel turns to it
     function spin(pick) {
@@ -172,6 +180,7 @@
       svg.style.transition = `transform ${dur}ms cubic-bezier(.12,.62,.1,1)`; svg.style.transform = `rotate(${W.rot}deg)`;
       setTimeout(() => { if (!document.body.contains(svg)) return; hub.disabled = false; mark(i); show(i); }, dur + 100);
     }
+    if (W.idx < 0 && canNote() && mySpec() >= 0) { W.idx = mySpec(); W.rot = -W.idx * a; } // show the specialty chosen last time
     svg.style.transition = 'none'; svg.style.transform = `rotate(${W.rot}deg)`;
     if (W.idx >= 0 && Date.now() >= W.until) { mark(W.idx); show(W.idx); } else if (W.idx >= 0) { W.until = 0; mark(W.idx); show(W.idx); } else hint();
     hub.onclick = () => spin();
@@ -185,18 +194,37 @@
     if (!sub || sub.qcount < REAL.n) return '';
     const guest = !S.me || S.me.user.role === 'guest', ok = S.me && sub.access;
     const btn = ok ? '<button class="btn primary big" data-real type="button">Start the real exam</button>' : guest ? '<button class="btn primary big" data-realsign type="button">Sign in to take the exam</button>' : '<button class="btn primary big" data-realunlock type="button">Get access</button>';
+    const mine = mineBtn(list);
     return `<section class="card realcard" aria-label="Real exam"><div><span class="label">Like the real exam</span><h2>Real exam · ${REAL.n} random questions</h2>
       <p>Drawn from all ${sub.qcount.toLocaleString('en-US')} DES questions mixed together. Answers and your score come at the end.</p>
-      <div class="rfacts"><div><b>${REAL.n}</b><span>questions</span></div><div><b>${REAL.n}</b><span>minutes</span></div><div><b>1</b><span>minute for each question</span></div></div></div>${btn}</section>`;
+      <div class="rfacts"><div><b>${REAL.n}</b><span>questions</span></div><div><b>${REAL.n}</b><span>minutes</span></div><div><b>1</b><span>minute for each question</span></div></div></div><div class="rbtns">${btn}${mine}</div></section>`;
   }
   function wireReal() {
     view.querySelectorAll('[data-real]').forEach(b => b.onclick = () => { S.real = true; location.hash = '#/s/' + REAL.id; });
     view.querySelectorAll('[data-realsign]').forEach(b => b.onclick = () => { if (S.me) signOut(); else window.scrollTo({ top: 0, behavior: 'smooth' }); });
     view.querySelectorAll('[data-realunlock]').forEach(b => b.onclick = () => { S.unlock = REAL.id; location.hash = '#/account'; });
+    view.querySelectorAll('[data-myspec]').forEach(b => b.onclick = () => goSpecExam(+b.dataset.myspec));
+  }
+  /* a real exam in one specialty (the one the student will sit): up to 100 questions of that specialty, 1 minute each; the choice is remembered */
+  const specKey = () => 'mq_spec_' + ((S.me && S.me.user && (S.me.user.username || S.me.user.name)) || 'x');
+  const mySpec = () => { const v = MQ.store.get(specKey()), i = v ? +v : -1; return Number.isInteger(i) && SPEC[i] && SPEC[i][3] ? i : -1; };
+  function mineBtn(list) {
+    const k = canNote() ? mySpec() : -1;
+    return k >= 0 && (list.find(x => x.id === SPEC[k][3][0]) || {}).access ? `<button class="btn big" data-myspec="${k}" type="button">My specialty: ${esc(SPEC[k][2])}</button>` : '';
+  }
+  function goSpecExam(i) {
+    S.specExam = i; const to = '#/s/' + SPEC[i][3][0];
+    if (location.hash === to) route(); else location.hash = to;
+  }
+  function startSpecReal(i) {
+    const have = new Set(S.subj.questions.map(topicOf)), topics = SPEC[i][3][1].filter(t => have.has(t));
+    if (!topics.length) { toast('No questions for this specialty yet.'); return renderSetup(); }
+    S.pick = { topics: new Set(topics), count: REAL.n, mode: 'exam', source: 'all', shuffle: true, time: 0, qtime: 60, qcustom: false };
+    S.realRun = true; S.specName = SPEC[i][0] + ' · ' + SPEC[i][1]; showRules(shuffle(pool()).slice(0, REAL.n));
   }
   function startReal() { // fixed settings, not the student's saved ones: all topics mixed, exam mode, 100 questions, 100 minutes, 1 minute each
     S.pick = { topics: new Set(S.subj.questions.map(topicOf)), count: REAL.n, mode: 'exam', source: 'all', shuffle: true, time: 0, qtime: 60, qcustom: false };
-    S.realRun = true; showRules(shuffle(pool()).slice(0, REAL.n));
+    S.realRun = true; S.specName = null; showRules(shuffle(pool()).slice(0, REAL.n));
   }
 
   /* ---------- landing: sign in, create account, request access ---------- */
@@ -315,6 +343,7 @@
   const cacheKey = id => `mq_cache_${S.me.user.username}_${id}`;
   async function openSubject(id) {
     const real = S.real && id === REAL.id; S.real = false; // came from the Real exam button
+    const spec = Number.isInteger(S.specExam) && SPEC[S.specExam] && SPEC[S.specExam][3][0] === id ? S.specExam : null; S.specExam = null; // came from "Real exam in this specialty"
     loading('Opening the quiz…');
     try {
       S.subj = await api('/subject/' + id);
@@ -335,6 +364,7 @@
       if (sn) { dropResume(id); toast('That saved quiz is out of date. Start a new one.'); }
     }
     if (real) return startReal();
+    if (spec !== null) return startSpecReal(spec);
     renderSetup();
   }
   const topicOf = q => q.topic || 'General';
@@ -369,7 +399,7 @@
     const z = S.quiz; if (!z || z.finished || S.screen !== 'quiz' || !S.subj || !canNote()) return;
     const now = Date.now(), all = loadResume();
     /* questions not touched yet are stored as a bare id (keeps a 15,000-question quiz small) */
-    all[S.subj.subject.id] = { v: 1, t: new Date().toISOString(), began: z.began, mode: z.mode, i: z.i, qms: z.qms || 0, minutes: z.minutes || 0, used: now - z.startedAt, left: z.mode === 'exam' ? Math.max(0, z.endsAt - now) : 0,
+    all[S.subj.subject.id] = { v: 1, t: new Date().toISOString(), began: z.began, spec: z.spec, mode: z.mode, i: z.i, qms: z.qms || 0, minutes: z.minutes || 0, used: now - z.startedAt, left: z.mode === 'exam' ? Math.max(0, z.endsAt - now) : 0,
       items: z.items.map((it, n) => { const live = n === z.i && z.qms && z.qAt && !(z.mode !== 'exam' && it.done) ? now - z.qAt : 0;
         return (it.pick.length || it.done || it.flag || it.spent || live) ? { id: it.id, order: it.order, pick: it.pick, done: !!it.done, ok: it.ok, flag: !!it.flag, timedOut: !!it.timedOut, spent: (it.spent || 0) + live } : it.id; }) };
     putResume(all);
@@ -387,7 +417,7 @@
     const items = sn.items.map(it => { if (typeof it === 'object') return { ...it }; const q = have.get(it); return { id: q.id, order: (S.pick.shuffle && !q.keepOrder) ? shuffle(q.options.map((_, i) => i)) : q.options.map((_, i) => i), pick: [], done: false, ok: null }; });
     const z = S.quiz = { mode: sn.mode, i: Math.min(Math.max(0, sn.i || 0), items.length - 1), items, qms: sn.qms || 0 };
     z.startedAt = now - (sn.used || 0); // the clocks wait while the student is away
-    z.began = sn.began || z.startedAt;
+    z.began = sn.began || z.startedAt; z.spec = sn.spec || ''; S.specName = z.spec || null;
     if (z.mode === 'exam') { z.minutes = sn.minutes || z.items.length; z.endsAt = now + (sn.left || 0); }
     if (z.qms) arrive(z);
     z.timer = setInterval(() => tickClock(z), 500);
@@ -456,13 +486,13 @@
     document.getElementById('shuf').onchange = e => { S.pick.shuffle = e.target.checked; save(); };
     const rcont = document.getElementById('rcont'); if (rcont) rcont.onclick = () => resumeQuiz(rs);
     const rdisc = document.getElementById('rdisc'); if (rdisc) rdisc.onclick = () => { if (confirm('Discard the saved quiz? The answers in it will be lost.')) { dropResume(subject.id); renderSetup(); } };
-    document.getElementById('start').onclick = () => { const list = shuffle(P).slice(0, S.pick.count === 0 ? P.length : S.pick.count); if (S.pick.mode === 'exam') showRules(list); else startQuiz(list); };
+    document.getElementById('start').onclick = () => { S.specName = null; const list = shuffle(P).slice(0, S.pick.count === 0 ? P.length : S.pick.count); if (S.pick.mode === 'exam') showRules(list); else startQuiz(list); };
   }
   /* exam rules page: shown before every exam starts; the clock only starts when the student presses Start */
   function showRules(list) {
     S.screen = 'rules'; renderNav();
     const mins = S.pick.time || list.length, pass = S.cfg.passMark || 50, need = Math.ceil(list.length * pass / 100);
-    view.innerHTML = `<section class="card narrow rules"><span class="label">Exam rules</span><h1 style="margin:0">${esc(S.subj.subject.name)}</h1>
+    view.innerHTML = `<section class="card narrow rules"><span class="label">Exam rules</span><h1 style="margin:0">${esc(S.subj.subject.name)}</h1>${S.specName ? `<p class="kh"><b>${esc(S.specName)}</b></p>` : ''}
       <div class="facts"><div><b>${list.length}</b><span>question${list.length === 1 ? '' : 's'}</span></div><div><b>${mins}</b><span>minute${mins === 1 ? '' : 's'}</span></div><div><b>${pass}%</b><span>to pass (${need} correct)</span></div></div>
       <ul class="ruleslist">
         <li>There is <b>one clock</b> for the whole exam. It starts when you press <b>Start exam</b>. If you leave, it waits, and you continue from the same time later.</li>
@@ -506,7 +536,7 @@
   function startQuiz(list, standardTime) {
     if (S.quiz && S.quiz.timer) clearInterval(S.quiz.timer);
     const z = S.quiz = { mode: S.pick.mode, i: 0, items: list.map(q => ({ id: q.id, order: (S.pick.shuffle && !q.keepOrder) ? shuffle(q.options.map((_, i) => i)) : q.options.map((_, i) => i), pick: [], done: false, ok: null })) };
-    z.startedAt = z.began = Date.now(); z.qms = (S.pick.qtime || 0) * 1000; S.showMissed = false;
+    z.startedAt = z.began = Date.now(); z.qms = (S.pick.qtime || 0) * 1000; S.showMissed = false; z.spec = S.specName || '';
     if (z.mode === 'exam') { z.minutes = (!standardTime && S.pick.time) ? S.pick.time : z.items.length; z.endsAt = z.startedAt + z.minutes * 60000; }
     if (z.qms) arrive(z);
     z.timer = setInterval(() => tickClock(z), 500); // exam: countdown; practice: stopwatch
@@ -661,7 +691,7 @@
       return queHtml(q, it, n, { state: it.ok ? 'Correct' : it.pick.length ? 'Incorrect' : 'Not answered', tone: it.ok ? 'ok' : 'no', mark: `Mark ${it.ok ? '1.00' : '0.00'} out of 1.00`, reveal: true, after: outcomeHtml(q, it) + mnemBox(q) + noteBox(S.subj.subject.id, q) }); }).join('');
     const pager = pages > 1 ? `<div class="qbtns"><button class="btn" type="button" data-rpg="${page - 1}" ${page ? '' : 'disabled'}>Previous page</button><span class="muted">Page ${page + 1} of ${pages}</span><button class="btn" type="button" data-rpg="${page + 1}" ${page + 1 < pages ? '' : 'disabled'}>Next page</button></div>` : '';
     const navPg = z.navPg ?? page;
-    view.innerHTML = `<section class="card result"><span class="label">${exam ? 'Exam' : 'Practice'} review · <span class="kh">${esc(S.subj.subject.name)}</span></span>
+    view.innerHTML = `<section class="card result"><span class="label">${exam ? 'Exam' : 'Practice'} review · <span class="kh">${esc(z.spec || S.subj.subject.name)}</span></span>
       <div class="tablewrap"><table class="rsum"><tbody>${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table></div>
       ${exam ? (() => { const pm = S.cfg.passMark || 50, ok = done.length && right * 100 >= pm * done.length; return `<div class="verdictbar ${ok ? 'pass' : 'fail'}" role="status"><b>${ok ? 'PASSED' : 'FAILED'}</b><span>Score ${pct}% · pass mark ${pm}%</span></div>`; })() : ''}
       ${z.timeUp ? `<p class="timeup"><b>Time is up.</b> Your ${z.minutes} minute${z.minutes === 1 ? '' : 's'} ended, so the exam was closed and marked.</p>` : ''}
@@ -674,7 +704,7 @@
     const leaveReview = () => { S.screen = null; renderSetup(); window.scrollTo({ top: 0 }); };
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     on('toSetup', leaveReview); on('finishr', leaveReview);
-    on('again', () => { const l = shuffle(pool()).slice(0, S.pick.count === 0 ? pool().length : S.pick.count); if (z.mode === 'exam') showRules(l); else startQuiz(l); });
+    on('again', () => { S.specName = z.spec || null; const l = shuffle(pool()).slice(0, S.pick.count === 0 ? pool().length : S.pick.count); if (z.mode === 'exam') showRules(l); else startQuiz(l); });
     on('retry', () => startQuiz(shuffle(wrong.map(it => Q(it.id))), true)); // a retry always gets 1 minute per question
     const mo = document.getElementById('mo'); if (mo) mo.onchange = e => { S.showMissed = e.target.checked; S.rpage = 0; renderResults(); };
     const show = n => { const el = document.getElementById('que-' + n); if (el) el.scrollIntoView({ block: 'start' }); };

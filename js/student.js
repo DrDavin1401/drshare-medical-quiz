@@ -254,6 +254,11 @@
       <p class="muted">${esc(s.desc)}</p><p class="mono muted">${s.qcount} questions${s.topics.length ? ' · ' + s.topics.length + ' topics' : ''}</p>
       ${STATIC && s.open ? `<div><button class="btn primary" data-try type="button">Try it free</button></div>` : STATIC ? `<p class="muted" style="font-size:13px">Sign in with your account to practice this quiz.</p>` : ''}</div>`).join('')}</div></section>`;
   }
+  /* the "how to use" video: wide, 86 s, music only; nothing downloads until Play is pressed */
+  const howto = open => `<section class="card howto"><details${open ? ' open' : ''}>
+    <summary>▶ <span lang="km">របៀបប្រើលើកុំព្យូទ័រ</span> · How to use</summary>
+    <video controls playsinline preload="none" poster="video/how-to-use-pc.jpg" src="video/how-to-use-pc.mp4" aria-label="How to use Dr.Medical Quiz on a computer, video, 1 minute 26 seconds"></video>
+    <p class="hint" lang="km">ចុច ▶ រួចចុចពេញអេក្រង់ ហើយបង្វិលទូរស័ព្ទ ដើម្បីមើលឱ្យធំ</p></details></section>`;
   function renderLanding(msg) {
     msg = msg || S.flash; S.flash = null;
     renderNav();
@@ -263,9 +268,11 @@
     <section class="hero"><span class="label">Medical exam practice</span>${c.heroTitle ? `<h1 class="kh" lang="km">${esc(c.heroTitle)}</h1>` : `<h1 class="sronly">${esc(c.appName)}</h1>`}
       <p class="sub">${esc(c.tagline)}</p>
       ${c.welcome ? `<p class="sub wish">${esc(c.welcome)}</p>` : ''}</section>
+    <div class="signrow">
     <section class="card narrow" style="max-width:520px" aria-label="Account">
       <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>
       <div id="authBody"></div></section>
+    ${howto(true)}</div>
     ${realBanner()}
     ${wheelSection()}
     ${catalogue()}`;
@@ -333,6 +340,7 @@
     const { user, subjects, progress, log } = S.me;
     view.innerHTML = `
     <section class="hero"><span class="label">Library</span><h1>Hello, ${esc(firstName(user.name))}</h1><p class="sub${S.cfg.welcome ? ' wish' : ''}">${esc(S.cfg.welcome || S.cfg.tagline)}</p></section>
+    ${howto(false)}
     ${resumeCards()}
     ${realBanner()}
     ${wheelSection()}

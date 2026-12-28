@@ -392,3 +392,12 @@ table.rsum th { width: 150px; text-align: right; text-transform: none; letter-sp
 table.rsum td { font-size: 15px; }
 @media (max-width: 900px) { .mq { grid-template-columns: minmax(0, 1fr); } .qnav { position: static; max-height: none; } .qnav .navgrid { max-height: 264px; overflow: auto; } }
 @media (max-width: 640px) { .que { grid-template-columns: minmax(0, 1fr); gap: 8px; } .qinfo { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 8px 12px; } .qflag { margin-left: auto; padding: 2px 0; } .qmeta { flex-basis: 100%; } .qbox { padding: 14px 12px 16px; } .aopt { padding: 8px 6px; gap: 8px; } table.rsum th { width: 92px; padding: 8px; } table.rsum td { padding: 8px; font-size: 14px; } }
+
+/* how-to video: beside the sign-in box on wide screens, below it on phones */
+.signrow { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.howto summary { cursor: pointer; font-weight: 700; color: var(--primary); list-style: none; }
+.howto summary::-webkit-details-marker { display: none; }
+.howto video { display: block; width: 100%; max-width: 780px; aspect-ratio: 16 / 9; margin-top: 12px; border-radius: 10px; background: #0a2150; }
+.howto .hint { margin: 8px 0 0; }
+@media (max-width: 899px) { .signrow { grid-template-columns: minmax(0, 520px); } }
+@media (min-width: 900px) { .howto .hint { display: none; } }

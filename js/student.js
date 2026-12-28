@@ -16,7 +16,7 @@
   const botAccess = locked => { // the "Get access" card when the bot sells the accounts
     const host = tgAddr((S.cfg.payment || {}).link);
     return `<div class="stack">
-      <p class="muted">${locked ? 'One payment unlocks everything Premium' + (botPrice() ? ': ' + esc(botPrice()) : '') + '. Buy it from our Telegram bot.' : 'Your account is already open. A friend who needs an account can buy one from our Telegram bot.'}</p>
+      <p class="muted">${locked ? 'One payment unlocks everything Premium' + (botPrice() ? ': ' + esc(botPrice()) : '') + '. Buy it from our Telegram bot.' : S.me.user.end ? 'Your account works until ' + esc(fmtDate(S.me.user.end)) + '. To add another year, choose “Renew” in our Telegram bot.' : 'Your account is already open. A friend who needs an account can buy one from our Telegram bot.'}</p>
       <div><a class="btn big${locked ? ' primary' : ''}" href="${esc(botUrl())}" target="_blank" rel="noopener">ទិញគណនី · Buy access in Telegram</a></div>
       <p class="hint">In Telegram: press START, then “Buy access”. After payment, the bot sends a username and password.</p>
       ${/^https:\/\/t\.me\/\w+$/.test(host) ? `<p><a class="btn" href="${esc(host)}" target="_blank" rel="noopener">Message the host on Telegram</a></p>` : ''}</div>`;
@@ -74,8 +74,8 @@
   }
   function accessNote(s) {
     if (S.me.user.role === 'admin') return 'Admin access';
-    if (s.free) return 'Free';
     const a = S.me.user.access || {};
+    if (s.free) { const till = (a.subjects || {})[s.id]; return till && till !== 'never' ? 'Access until ' + fmtDate(till) : 'Free'; }
     const e = [a.all, (a.subjects || {})[s.id]].filter(x => x === 'never' || (x && Date.parse(x) > Date.now()));
     if (!e.length) return '';
     return e.includes('never') ? 'Full access' : 'Access until ' + fmtDate(e.sort().pop());

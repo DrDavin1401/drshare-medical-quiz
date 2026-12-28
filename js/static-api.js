@@ -23,8 +23,10 @@
   const sess = () => json(SES, null);
   const progKey = u => 'mq_prog_' + u;
   const prog = u => json(progKey(u), { subjects: {}, log: [] });
-  const access = (s, ses) => s.level === 'open' || (!!ses && !ses.guest && !!ses.keys[s.id] && (s.level === 'members' || okExp(ses.exp[s.id])));
-  const faccess = (f, ses) => f.level === 'open' || (!!ses && !ses.guest && !!ses.keys['f-' + f.id] && (f.level === 'members' || okExp(ses.exp['f-' + f.id])));
+  const access = (s, ses) => s.level === 'open' || (!!ses && !ses.guest && !!ses.keys[s.id] && okExp(ses.exp[s.id]));
+  const faccess = (f, ses) => f.level === 'open' || (!!ses && !ses.guest && !!ses.keys['f-' + f.id] && okExp(ses.exp['f-' + f.id]));
+  // An account with an end date (a bought year) cannot sign in, or stay signed in, after it.
+  const endedMsg = end => `គណនីផុតកំណត់ហើយ · This account ended on ${MQ.fmtDate(end)}. To renew, press “Buy access”.`;
   // Returns an address the browser can open or download. Open files are plain links; locked files are decrypted here with the person's key.
   MQ.fileUrl = async f => {
     if (f.level === 'open') return new URL('files/' + f.id + '.' + f.ext, location.href).href;
@@ -38,7 +40,7 @@
       return URL.createObjectURL(new Blob([plain], { type: f.mime || 'application/octet-stream' }));
     } catch { throw err('This file was updated. Please sign out and sign in again.', 403); }
   };
-  const pubUser = ses => ({ username: ses.u, name: ses.name, role: ses.guest ? 'guest' : 'student', contact: '', access: { all: null, subjects: ses.exp || {} } });
+  const pubUser = ses => ({ username: ses.u, name: ses.name, role: ses.guest ? 'guest' : 'student', contact: '', end: ses.end || '', access: { all: null, subjects: ses.exp || {} } });
   const summary = doc => { const out = {}; for (const [sid, s] of Object.entries(doc.subjects || {})) { const hs = Object.values(s.h || {}); out[sid] = { seen: hs.length, correct: hs.filter(h => !h[2]).length, missed: hs.filter(h => h[2]).length }; } return out; };
 
   /* Device limit: the host's small counter service (a Google web app) remembers which devices use each account.
@@ -64,7 +66,8 @@
     let plain;
     try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2u(rec.iv) }, k, b2u(rec.data)); } catch { throw wrong(); }
     const p = JSON.parse(new TextDecoder().decode(plain));
-    const ses = { u: rec.u, name: p.name, exp: p.exp || {}, keys: p.keys || {}, made: p.made, rev: rec.rev, dk: p.dk || '' };
+    if (p.end && !okExp(p.end)) throw err(endedMsg(p.end), 403); // said only after the right password
+    const ses = { u: rec.u, name: p.name, exp: p.exp || {}, keys: p.keys || {}, end: p.end || '', made: p.made, rev: rec.rev, dk: p.dk || '' };
     const st = await site();
     if (st.deviceUrl) { // device limit: this device must be allowed to use the account before the sign-in is kept
       if (!ses.dk) throw err('The device check is not ready for this account yet. Please ask the host.', 403);
@@ -80,6 +83,7 @@
   }
   async function me() {
     const ses = sess(); if (!ses) throw err('Please sign in.', 401);
+    if (ses.end && !okExp(ses.end)) { MQ.store.del(SES); throw err(endedMsg(ses.end), 401); } // also works offline
     if (!ses.guest) { // has the host changed this account since the person signed in?
       try {
         const rec = (await load('data/accounts.json')).find(a => a.u === ses.u);
@@ -92,7 +96,7 @@
       if (Date.now() - devChecked > 300000) {
         try {
           const r = await devCall(st.deviceUrl, 'chk', ses, 8000);
-          if (r && r.ok === false && r.error === 'removed') { MQ.store.del(SES); throw err('This device was removed from your account. Please sign in again.', 401); }
+          if (r && r.ok === false && r.error === 'removed') { MQ.store.del(SES); throw err('This device was signed out: an account works on 3 devices at most. Please sign in again.', 401); }
           if (r && r.ok) devChecked = Date.now();
         } catch (e) { if (e.status === 401) throw e; }
       }

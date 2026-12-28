@@ -27,7 +27,7 @@ const MQ = (() => {
     return j;
   }
 
-  const MARK = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M9.2 3h5.6c.7 0 1.2.5 1.2 1.2V8h3.8c.7 0 1.2.5 1.2 1.2v5.6c0 .7-.5 1.2-1.2 1.2H16v3.8c0 .7-.5 1.2-1.2 1.2H9.2c-.7 0-1.2-.5-1.2-1.2V16H4.2c-.7 0-1.2-.5-1.2-1.2V9.2C3 8.5 3.5 8 4.2 8H8V4.2C8 3.5 8.5 3 9.2 3z"/></svg>';
+  const MARK = '<svg viewBox="268 83 640 640" fill="none" aria-hidden="true"><circle cx="515" cy="390" r="200" stroke="#fff" stroke-width="66"/><path d="M622 500C690 580 735 640 800 620C835 609 845 590 838 566" stroke="#fff" stroke-width="56" stroke-linecap="round"/><circle cx="829" cy="535" r="66" fill="#fff"/><circle cx="829" cy="535" r="32" fill="#ffd75a"/><rect x="471" y="276" width="88" height="228" rx="20" fill="#fff"/><rect x="401" y="346" width="228" height="88" rx="20" fill="#fff"/><path d="M478 392L505 419L553 366" stroke="#1d5fd1" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   function applyConfig(cfg) {
     const root = document.documentElement;

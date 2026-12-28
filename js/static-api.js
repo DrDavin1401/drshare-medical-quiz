@@ -96,7 +96,7 @@
       if (Date.now() - devChecked > 300000) {
         try {
           const r = await devCall(st.deviceUrl, 'chk', ses, 8000);
-          if (r && r.ok === false && r.error === 'removed') { MQ.store.del(SES); throw err('This device was signed out: an account works on 3 devices at most. Please sign in again.', 401); }
+          if (r && r.ok === false && r.error === 'removed') { MQ.store.del(SES); throw err('Please sign in again on this device. Each account works on a limited number of devices.', 401); }
           if (r && r.ok) devChecked = Date.now();
         } catch (e) { if (e.status === 401) throw e; }
       }

@@ -1,4 +1,12 @@
 // Shared helpers for the student app and the admin console.
+// Google Play version: the Android app opens the website with ?app=play. Google allows no buying inside such an app,
+// so it shows sign-in only: no prices, no "buy" or "get access" buttons. The normal website is not changed.
+window.MQ_STORE = (() => {
+  let on = /[?&]app=play(&|$)/.test(location.search);
+  try { if (on) sessionStorage.setItem('mq_app', 'play'); else on = sessionStorage.getItem('mq_app') === 'play'; } catch {}
+  if (on) document.documentElement.classList.add('storeapp');
+  return on;
+})();
 const MQ = (() => {
   const TOKEN = 'mq_token';
   const mem = {};

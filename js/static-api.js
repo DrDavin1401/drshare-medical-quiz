@@ -26,12 +26,12 @@
   const access = (s, ses) => s.level === 'open' || (!!ses && !ses.guest && !!ses.keys[s.id] && okExp(ses.exp[s.id]));
   const faccess = (f, ses) => f.level === 'open' || (!!ses && !ses.guest && !!ses.keys['f-' + f.id] && okExp(ses.exp['f-' + f.id]));
   // An account with an end date (a bought year) cannot sign in, or stay signed in, after it.
-  const endedMsg = end => `គណនីផុតកំណត់ហើយ · This account ended on ${MQ.fmtDate(end)}. To renew, press “Buy access”.`;
+  const endedMsg = end => `គណនីផុតកំណត់ហើយ · This account ended on ${MQ.fmtDate(end)}.` + (window.MQ_STORE ? '' : ' To renew, press “Buy access”.');
   // Returns an address the browser can open or download. Open files are plain links; locked files are decrypted here with the person's key.
   MQ.fileUrl = async f => {
     if (f.level === 'open') return new URL('files/' + f.id + '.' + f.ext, location.href).href;
     const ses = sess(); if (!ses || ses.guest) throw err('Please sign in first.', 401);
-    if (!faccess(f, ses)) throw err('This file is for Premium students. Open your Account to get Premium.', 403);
+    if (!faccess(f, ses)) throw err(window.MQ_STORE ? 'This file is not included in your account.' : 'This file is for Premium students. Open your Account to get Premium.', 403);
     let r; try { r = await fetch('files/' + f.id + '.enc'); } catch { throw err('No internet connection.', 0, { offline: true }); }
     if (!r.ok) throw err('Could not load the file. Please try again.', r.status);
     const buf = new Uint8Array(await r.arrayBuffer());

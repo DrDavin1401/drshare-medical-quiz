@@ -5,6 +5,8 @@
   document.getElementById('mark').innerHTML = MQ.MARK;
   const LET = 'ABCDEFGHIJ';
   const STATIC = !!window.MQ_STATIC; // GitHub website mode: no server
+  const STORE = !!window.MQ_STORE; // inside the Google Play app: nothing is sold or priced there
+  const descText = s => STORE ? String(s.desc || '').replace(/[;,]?\s*Premium opens[^.]*\./i, '.') : s.desc;
   const tgLink = (msg) => { const l = (S.cfg.payment || {}).link || ''; return /t\.me\//.test(l) ? l.replace(/\?.*$/, '') + '?text=' + encodeURIComponent(msg) : ''; };
   // The shop bot (payment.botUrl) sells accounts. "@name" typed as the host's link is turned into a real web address.
   const tgAddr = v => { const l = String(v || '').trim(); return /^@\w{3,32}$/.test(l) ? 'https://t.me/' + l.slice(1) : l; };
@@ -35,7 +37,7 @@
   const firstName = n => String(n || '').trim().split(/\s+/)[0] || 'there';
   const loading = t => { view.innerHTML = `<section class="card"><p class="muted">${esc(t || 'Loading…')}</p></section>`; };
   const per = d => !d ? ' · lifetime' : (d === 365 || d === 366) ? ' per year' : (d === 30 || d === 31) ? ' per month' : ' for ' + d + ' days';
-  const priceText = s => s.open ? 'Free for everyone' : s.free ? 'Free'
+  const priceText = s => s.open ? 'Free for everyone' : s.free ? 'Free' : STORE ? 'Premium'
     : (S.cfg.allPrice > 0 ? 'Premium · ' + money(S.cfg.allPrice, S.cfg.currency) + per(S.cfg.allDays) : (s.price ? money(s.price, S.cfg.currency) + per(s.days) : 'Premium'));
   const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   /* study files (PDF and others): cards with a cover picture */
@@ -251,7 +253,7 @@
   function quizCards(subs) {
     return `<section class="stack"><h2>Quiz library</h2><div class="grid">${subs.map(s => `
       <div class="card subject${s.cover ? ' hascover' : ''}">${quizCover(s)}<div class="head"><h3>${esc(s.name)}</h3><span class="badge ${s.free ? 'good' : ''}">${esc(!s.open && s.free ? 'Free · sign in' : priceText(s))}</span></div>
-      <p class="muted">${esc(s.desc)}</p><p class="mono muted">${s.qcount} questions${s.topics.length ? ' · ' + s.topics.length + ' topics' : ''}</p>
+      <p class="muted">${esc(descText(s))}</p><p class="mono muted">${s.qcount} questions${s.topics.length ? ' · ' + s.topics.length + ' topics' : ''}</p>
       ${STATIC && s.open ? `<div><button class="btn primary" data-try type="button">Try it free</button></div>` : STATIC ? `<p class="muted" style="font-size:13px">Sign in with your account to practice this quiz.</p>` : ''}</div>`).join('')}</div></section>`;
   }
   /* the "how to use" video: wide, 86 s, music only; nothing downloads until Play is pressed */
@@ -262,7 +264,7 @@
   function renderLanding(msg) {
     msg = msg || S.flash; S.flash = null;
     renderNav();
-    const c = S.cfg, tabs = [['in', 'Sign in'], ...(c.allowSignup ? [['new', 'Create account']] : []), ['req', 'Request access']];
+    const c = S.cfg, tabs = STORE ? [['in', 'Sign in']] : [['in', 'Sign in'], ...(c.allowSignup ? [['new', 'Create account']] : []), ['req', 'Request access']];
     if (!tabs.some(t => t[0] === S.tab)) S.tab = 'in';
     view.innerHTML = `
     <section class="hero"><span class="label">Medical exam practice</span>${c.heroTitle ? `<h1 class="kh" lang="km">${esc(c.heroTitle)}</h1>` : `<h1 class="sronly">${esc(c.appName)}</h1>`}
@@ -285,7 +287,8 @@
         <div class="field"><label for="u">Username</label><input id="u" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
         <div class="field"><label for="p">Password</label><input id="p" type="password" autocomplete="current-password"></div>
         <p class="err" id="err" role="alert">${esc(msg || '')}</p><button class="btn primary big" id="go" type="submit">Sign in</button>
-        ${botUrl() ? botBox() + '<p class="hint">Questions? Use “Request access” and the host will contact you.</p>'
+        ${STORE ? '<p class="hint">Sign in with your Dr.Medical Quiz username and password. No account? Use “Try it free” below. <a href="privacy.html">Privacy policy</a></p>'
+          : botUrl() ? botBox() + '<p class="hint">Questions? Use “Request access” and the host will contact you.</p>'
           : `<p class="hint">No account yet? ${c.allowSignup ? 'Choose “Create account”, or use' : 'Use'} “Request access” and the host will contact you.</p>`}</form>`;
       document.getElementById('u').focus();
       document.getElementById('f').onsubmit = async e => {
@@ -347,7 +350,7 @@
     ${subjects.length ? `<div class="grid">${subjects.map(s => {
       const p = progress[s.id] || { seen: 0, correct: 0, missed: 0 }, pct = s.qcount ? Math.round(100 * p.seen / s.qcount) : 0, note = accessNote(s);
       return `<div class="card subject${s.cover ? ' hascover' : ''}">${quizCover(s)}<div class="head"><h3>${esc(s.name)}</h3>${s.access ? `<span class="badge ${s.free ? 'good' : ''}">${esc(note || 'Open')}</span>` : '<span class="badge warn">Locked</span>'}</div>
-        <p class="muted">${esc(s.desc)}</p>
+        <p class="muted">${esc(descText(s))}</p>
         <div class="stack gap6"><div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div><p class="mono muted">${s.qcount} questions · ${p.seen} seen · ${p.correct} correct${p.missed ? ' · ' + p.missed + ' to review' : ''}</p></div>
         ${s.access ? `<button class="btn primary" data-open="${esc(s.id)}" type="button" ${s.qcount ? '' : 'disabled'}>${s.qcount ? 'Practice' : 'No questions yet'}</button>`
           : (user.role === 'guest' ? `<div class="row"><span class="muted">${esc(priceText(s))}</span><button class="btn primary" data-signin type="button">Sign in to unlock</button></div>`
@@ -556,7 +559,7 @@
       <div class="actions"><button class="btn ghost" id="rdisc" type="button">Discard it</button><button class="btn primary big" id="rcont" type="button">Continue</button></div>
       <p class="muted" style="font-size:12.5px;margin:0">Starting a new quiz below replaces this saved one.</p></section>`; })() : '';
     view.innerHTML = `
-    <section class="hero"><a href="#/" class="muted">← Library</a><h1>${esc(subject.name)}</h1><p class="sub">${esc(subject.desc)}</p></section>
+    <section class="hero"><a href="#/" class="muted">← Library</a><h1>${esc(subject.name)}</h1><p class="sub">${esc(descText(subject))}</p></section>
     ${resumeCard}
     <section class="card narrow" aria-label="Quiz settings">
       ${topics.length > 1 ? `<div class="stack"><div class="row"><span class="label">Topics</span><button class="btn ghost sm" id="allT" type="button">${S.pick.topics.size === topics.length ? 'Clear all' : 'Select all'}</button></div>
@@ -868,6 +871,7 @@
       <p class="err" id="cerr" role="alert"></p><div><button class="btn" type="submit">Change password</button></div></form></section>
     ${user.role !== 'guest' && S.cfg.deviceUrl ? '<section class="card narrow"><h2>What your host can see</h2><p class="muted">Your host can see which quizzes you finish and your scores, so they can help you. Your notes stay private on your device.</p></section>' : ''}
     ${user.role === 'admin' ? '' : '<section class="card narrow"><h2>Delete my account</h2><p class="muted">This removes your account and your progress. It cannot be undone.</p><div><button class="btn danger" id="del" type="button">Delete my account</button></div></section>'}`;
+    if (STORE) view.insertAdjacentHTML('beforeend', '<p class="hint" style="text-align:center"><a href="privacy.html">Privacy policy</a></p>');
     if (STATIC) { for (const id of ['cf', 'del']) { const el = document.getElementById(id); if (el) el.closest('section').remove(); } }
     const items = document.getElementById('items');
     if (items) {

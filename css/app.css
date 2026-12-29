@@ -426,3 +426,7 @@ table.rsum td { font-size: 15px; }
 .howto .hint { margin: 8px 0 0; }
 @media (max-width: 899px) { .signrow { grid-template-columns: minmax(0, 520px); } }
 @media (min-width: 900px) { .howto .hint { display: none; } }
+
+/* Google Play version (?app=play): nothing to buy, no install tip, no computer video */
+.storeapp .howto, .storeapp .install, .storeapp #pay, .storeapp [data-unlock], .storeapp [data-wunlock], .storeapp [data-realunlock], .storeapp [data-funlock], .storeapp #xunlock { display: none !important; }
+.storeapp .signrow { grid-template-columns: minmax(0, 520px); justify-content: center; }

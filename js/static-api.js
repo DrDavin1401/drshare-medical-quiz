@@ -56,10 +56,16 @@
   }
 
   async function key(raw, usage) { return crypto.subtle.importKey('raw', raw, usage === 'kdf' ? 'PBKDF2' : 'AES-GCM', false, usage === 'kdf' ? ['deriveKey', 'deriveBits'] : ['decrypt']); }
+  // Accounts named after a person are listed by a fingerprint ("h") of the username, the others by the username itself ("u").
+  async function findAccount(un) {
+    const list = await load('data/accounts.json');
+    const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('mq-user:' + un))), b => b.toString(16).padStart(2, '0')).join('');
+    return list.find(a => a.u === un || a.h === h);
+  }
   async function login(b) {
     const un = String(b.username || '').trim().toLowerCase(), pw = String(b.password || '');
     if (!un || !pw) throw err('Type your username and password.', 400);
-    const rec = (await load('data/accounts.json')).find(a => a.u === un);
+    const rec = await findAccount(un);
     const wrong = () => err('Wrong username or password.', 401);
     if (!rec) { await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new Uint8Array(16), iterations: 150000, hash: 'SHA-256' }, await key(new TextEncoder().encode(pw), 'kdf'), 256); throw wrong(); }
     const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b2u(rec.salt), iterations: rec.iter, hash: 'SHA-256' }, await key(new TextEncoder().encode(pw), 'kdf'), { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
@@ -67,7 +73,7 @@
     try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b2u(rec.iv) }, k, b2u(rec.data)); } catch { throw wrong(); }
     const p = JSON.parse(new TextDecoder().decode(plain));
     if (p.end && !okExp(p.end)) throw err(endedMsg(p.end), 403); // said only after the right password
-    const ses = { u: rec.u, name: p.name, exp: p.exp || {}, keys: p.keys || {}, end: p.end || '', made: p.made, rev: rec.rev, dk: p.dk || '' };
+    const ses = { u: un, name: p.name, exp: p.exp || {}, keys: p.keys || {}, end: p.end || '', made: p.made, rev: rec.rev, dk: p.dk || '' };
     const st = await site();
     if (st.deviceUrl) { // device limit: this device must be allowed to use the account before the sign-in is kept
       if (!ses.dk) throw err('The device check is not ready for this account yet. Please ask the host.', 403);
@@ -86,7 +92,7 @@
     if (ses.end && !okExp(ses.end)) { MQ.store.del(SES); throw err(endedMsg(ses.end), 401); } // also works offline
     if (!ses.guest) { // has the host changed this account since the person signed in?
       try {
-        const rec = (await load('data/accounts.json')).find(a => a.u === ses.u);
+        const rec = await findAccount(ses.u);
         if (!rec || rec.rev !== ses.rev) { MQ.store.del(SES); throw err(rec ? 'Your access was updated. Please sign in again.' : 'This account is no longer active.', 401); }
       } catch (e) { if (e.status === 401) throw e; /* offline: keep going with the saved copy */ }
     }

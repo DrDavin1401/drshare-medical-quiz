@@ -85,7 +85,7 @@
     if (!S.me) { nav.innerHTML = ''; return; }
     const h = location.hash;
     if (S.me.user.role === 'guest') { nav.innerHTML = '<a href="#/" class="on">Library</a><button type="button" id="signout">Sign in</button>'; document.getElementById('signout').onclick = signOut; return; }
-    nav.innerHTML = `<a href="#/" class="${!h || h === '#/' || h.startsWith('#/s/') ? 'on' : ''}">Library</a><a href="#/progress" class="${h === '#/progress' ? 'on' : ''}">Progress</a><a href="#/notes" class="${h === '#/notes' ? 'on' : ''}">Notes</a><a href="#/account" class="${h === '#/account' ? 'on' : ''}">Account</a>` +
+    nav.innerHTML = `<a href="#/" class="${!h || h === '#/' || h.startsWith('#/s/') ? 'on' : ''}">Library</a><a href="#/exams" class="${h.startsWith('#/exams') ? 'on' : ''}">Exams</a><a href="#/progress"class="${h === '#/progress' ? 'on' : ''}">Progress</a><a href="#/notes" class="${h === '#/notes' ? 'on' : ''}">Notes</a><a href="#/account" class="${h === '#/account' ? 'on' : ''}">Account</a>` +
       (S.me.user.role === 'admin' ? '<a href="/admin.html">Admin</a>' : '') + '<button type="button" id="signout">Sign out</button>';
     document.getElementById('signout').onclick = signOut;
   }
@@ -215,7 +215,7 @@
       <div class="rfacts"><div><b>${REAL.n}</b><span>questions</span></div><div><b>${REAL.n}</b><span>minutes</span></div><div><b>1</b><span>minute for each question</span></div></div></div><div class="rbtns">${btn}${mine}</div></section>`;
   }
   function wireReal() {
-    view.querySelectorAll('[data-real]').forEach(b => b.onclick = () => { S.real = b.dataset.real; location.hash = '#/s/' + S.real; });
+    view.querySelectorAll('[data-real]').forEach(b => b.onclick = () => { S.real = b.dataset.real; S.backTo = null; location.hash = '#/s/' + S.real; });
     view.querySelectorAll('[data-realsign]').forEach(b => b.onclick = () => { if (S.me) signOut(); else window.scrollTo({ top: 0, behavior: 'smooth' }); });
     view.querySelectorAll('[data-realunlock]').forEach(b => b.onclick = () => { S.unlock = b.dataset.realunlock; location.hash = '#/account'; });
     view.querySelectorAll('[data-myspec]').forEach(b => b.onclick = () => goSpecExam(+b.dataset.myspec));
@@ -368,6 +368,8 @@
   async function openSubject(id) {
     const real = S.real === id; S.real = null; // came from a Real exam button
     const spec = Number.isInteger(S.specExam) && SPEC[S.specExam] && SPEC[S.specExam][3][0] === id ? S.specExam : null; S.specExam = null; // came from "Real exam in this specialty"
+    const mock = S.mock && S.mock.id === id ? S.mock : null; S.mock = null; // came from a subject's "Mock exam" on the Exams page
+    S.rulesBack = S.backTo || null; S.backTo = null; // where "Back" on the exam rules page goes
     loading('Opening the quiz…');
     try {
       S.subj = await api('/subject/' + id);
@@ -389,9 +391,85 @@
     }
     if (real) return startReal();
     if (spec !== null) return startSpecReal(spec);
+    if (mock) return startMock(mock.topic);
     renderSetup();
   }
   const topicOf = q => q.topic || 'General';
+
+  /* ---------- exams: the curriculum of each exam type (what is in it, how far the student is, a mock exam for each subject) ---------- */
+  const EXAMS = [['des-examination-uhs', 'DES · UHS'], ['des-iu', 'DES · IU'], ['y2017', '2017 Questions'], ['des-2020', 'DES 2020'], ['usmle-2019', 'USMLE 2019']]; // shown first, in this order; other quizzes follow
+  const MOCK_N = 50; // questions in the mock exam of one subject
+  const topicCounts = {}; // a website built before the counts were written to it: counted once from the questions
+  const num = n => Number(n || 0).toLocaleString('en-US');
+  const examLabel = s => (EXAMS.find(e => e[0] === s.id) || [s.id, s.name])[1];
+  function examList() {
+    const rank = s => { const i = EXAMS.findIndex(e => e[0] === s.id); return i < 0 ? EXAMS.length : i; };
+    return S.me.subjects.filter(s => !s.open && s.qcount).sort((a, b) => rank(a) - rank(b)); // the free sample is not an exam
+  }
+  function renderExams(arg) {
+    renderNav();
+    const list = examList();
+    if (!list.length) { view.innerHTML = '<section class="card"><p class="muted">No exams are published yet. Please check back soon.</p></section>'; return; }
+    const s = list.find(x => x.id === arg) || list.find(x => x.id === MQ.store.get('mq_exam')) || list[0];
+    const counts = s.tc || topicCounts[s.id] || null;
+    const topics = counts ? Object.keys(counts).sort((a, b) => counts[b] - counts[a]) : (s.topics || []);
+    const split = topics.length > 1;
+    const mine = ((S.me.dash || {}).topics || {})[s.id] || {}; // topic -> [right, answered]
+    let right = 0, answered = 0; for (const v of Object.values(mine)) { right += v[0]; answered += v[1]; }
+    const seen = ((S.me.progress || {})[s.id] || {}).seen || 0;
+    const done = !seen ? 0 : Math.min(100, Math.max(1, Math.round(100 * seen / s.qcount))), acc = answered ? Math.round(100 * right / answered) : null;
+    const saved = s.access && canNote() ? loadResume()[s.id] : null;
+    const rows = topics.map((t, i) => {
+      const v = mine[String(t).slice(0, 60)], pc = v && v[1] ? Math.round(100 * v[0] / v[1]) : null, c = counts ? counts[t] : 0, share = counts ? Math.round(100 * c / s.qcount) : 0;
+      return `<li class="xrow"><span class="xnum" aria-hidden="true">${i + 1}</span>
+        <div class="xtxt"><b class="kh">${esc(t)}</b>
+          ${counts ? `<span class="muted">${num(c)} question${c === 1 ? '' : 's'} · ${share < 1 ? 'under 1' : share}% of the questions</span>` : ''}
+          <span class="muted">${pc === null ? 'Not practised yet' : `${num(v[1])} answered · <b class="${tone(pc)}">${pc}% right</b>`}</span>
+          <div class="bar ${pc === null ? '' : tone(pc)}" aria-hidden="true"><i style="width:${pc || 0}%"></i></div></div>
+        ${s.access ? `<div class="xact"><button class="btn sm" type="button" data-tp="${i}" aria-label="Practise ${esc(t)}">Practise</button><button class="btn sm primary" type="button" data-tm="${i}" aria-label="Mock exam in ${esc(t)}">Mock exam</button></div>` : ''}</li>`;
+    }).join('');
+    view.innerHTML = `
+    <section class="hero"><span class="label">Exams</span><h1>Curriculum by exam</h1><p class="sub">Choose your exam. See the topics in its questions, follow your progress and take a mock exam.</p></section>
+    <div class="xtabs" role="group" aria-label="Exam type">${list.map(x => `<button class="xtab" type="button" data-exam="${esc(x.id)}" aria-pressed="${x.id === s.id}"><b>${esc(examLabel(x))}</b><span>${num(x.qcount)} questions${x.access ? '' : ' · locked'}</span></button>`).join('')}</div>
+    <section class="card xover" aria-label="About this exam">
+      <div class="xtitle"><h2 class="kh">${esc(s.name)}</h2>${s.access ? `<span class="badge">${esc(accessNote(s) || 'Open')}</span>` : '<span class="badge warn">Locked</span>'}</div>
+      ${s.desc ? `<p class="muted">${esc(s.desc)}</p>` : ''}
+      <div class="ptiles">
+        <div class="ptile"><b>${num(s.qcount)}</b><span>Questions</span><small>in this set</small></div>
+        <div class="ptile"><b>${split ? topics.length : 1}</b><span>${split ? 'Topics' : 'Mixed set'}</span><small>${split ? 'listed below' : 'not split by topic'}</small></div>
+        <div class="ptile"><b>${done}%</b><span>Practised</span><small>${num(seen)} question${seen === 1 ? '' : 's'} seen</small></div>
+        <div class="ptile ${acc === null ? '' : tone(acc)}"><b>${acc === null ? '–' : acc + '%'}</b><span>Accuracy</span><small>${answered ? num(answered) + ' answer' + (answered === 1 ? '' : 's') : 'no answers yet'}</small></div></div>
+      <div class="xbtns">${s.access ? `<button class="btn primary big" id="xfull" type="button">Full mock exam · ${Math.min(REAL.n, s.qcount)} questions</button><button class="btn big" id="xall" type="button">Practise</button>${saved ? '<button class="btn big" id="xcont" type="button">Continue saved quiz</button>' : ''}`
+        : `<button class="btn primary big" id="xunlock" type="button">Get access</button>`}</div>
+      ${s.access ? `<p class="hint">Mock exams: 1 minute for each question, answers and score at the end, pass mark ${S.cfg.passMark || 50}%.</p>` : ''}
+    </section>
+    <section class="card" aria-label="Curriculum"><h2>Topics in this exam set</h2>
+      ${split ? `<p class="muted">Largest first.${s.access ? ` A topic’s mock exam has up to ${MOCK_N} questions.` : ''}</p><ol class="xlist">${rows}</ol>`
+        : `<p class="muted">One mixed set of ${num(s.qcount)} questions. It is not split into topics${s.access ? ': use the full mock exam or Practise' : ''}.</p>`}</section>`;
+    const go = () => { location.hash = '#/s/' + s.id; }, back = () => { S.backTo = '#/exams/' + s.id; };
+    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+    view.querySelectorAll('[data-exam]').forEach(b => b.onclick = () => { MQ.store.set('mq_exam', b.dataset.exam); location.hash = '#/exams/' + b.dataset.exam; });
+    on('xfull', () => { S.real = s.id; back(); go(); });
+    on('xall', go);
+    on('xcont', () => { S.resumeNow = s.id; go(); });
+    on('xunlock', () => { S.unlock = s.id; location.hash = '#/account'; });
+    view.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { S.preTopics = [topics[+b.dataset.tp]]; go(); });
+    view.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => { S.mock = { id: s.id, topic: topics[+b.dataset.tm] }; back(); go(); });
+    if (!s.tc && !counts && s.access) { // older website data: count the questions once, then show the numbers
+      const at = location.hash;
+      questionsOf(s.id).then(qs => {
+        if (!qs.length) return;
+        topicCounts[s.id] = qs.reduce((m, q) => { const t = topicOf(q); m[t] = (m[t] || 0) + 1; return m; }, {});
+        if (location.hash === at && S.me && !S.quiz) renderExams(arg);
+      });
+    }
+  }
+  function startMock(topic) {
+    S.pick = { topics: new Set([topic]), count: MOCK_N, mode: 'exam', source: 'all', shuffle: true, time: 0, qtime: 60, qcustom: false };
+    const list = shuffle(pool()).slice(0, MOCK_N);
+    if (!list.length) { toast('No questions for this topic yet.'); return renderSetup(); }
+    S.realRun = true; S.specName = topic; showRules(list);
+  }
   /* ---------- my notes: a private note on any question, kept on this device for this student ---------- */
   const notesKey = () => 'mq_notes_' + ((S.me && S.me.user && (S.me.user.username || S.me.user.name)) || 'x');
   const loadNotes = () => { try { return JSON.parse(MQ.store.get(notesKey()) || '{}') || {}; } catch { return {}; } };
@@ -516,7 +594,9 @@
   function showRules(list) {
     S.screen = 'rules'; renderNav();
     const mins = S.pick.time || list.length, pass = S.cfg.passMark || 50, need = Math.ceil(list.length * pass / 100);
+    const kept = canNote() && loadResume()[S.subj.subject.id];
     view.innerHTML = `<section class="card narrow rules"><span class="label">Exam rules</span><h1 style="margin:0">${esc(S.subj.subject.name)}</h1>${S.specName ? `<p class="kh"><b>${esc(S.specName)}</b></p>` : ''}
+      ${kept ? '<p class="hint">You have a saved quiz here. Starting this exam replaces it.</p>' : ''}
       <div class="facts"><div><b>${list.length}</b><span>question${list.length === 1 ? '' : 's'}</span></div><div><b>${mins}</b><span>minute${mins === 1 ? '' : 's'}</span></div><div><b>${pass}%</b><span>to pass (${need} correct)</span></div></div>
       <ul class="ruleslist">
         <li>There is <b>one clock</b> for the whole exam. It starts when you press <b>Start exam</b>. If you leave, it waits, and you continue from the same time later.</li>
@@ -526,7 +606,7 @@
         <li>Questions you leave <b>unanswered count as wrong</b>.</li>
         <li>When the time ends, the exam <b>closes and is marked automatically</b>.</li></ul>
       <div class="actions"><button class="btn" id="rback" type="button">Back</button><button class="btn primary big" id="rstart" type="button">Start exam</button></div></section>`;
-    document.getElementById('rback').onclick = () => { S.screen = null; if (S.realRun) { S.realRun = false; location.hash = '#/'; } else renderSetup(); };
+    document.getElementById('rback').onclick = () => { S.screen = null; if (S.realRun) { S.realRun = false; location.hash = S.rulesBack || '#/'; } else renderSetup(); };
     document.getElementById('rstart').onclick = () => { S.realRun = false; startQuiz(list); };
     window.scrollTo({ top: 0 });
   }
@@ -923,6 +1003,7 @@
     keepStorage();
     const h = location.hash.replace(/^#\/?/, ''); S.screen = null; S.quiz = null;
     if (h === 'account') return renderAccount();
+    if ((h === 'exams' || h.startsWith('exams/')) && S.me.user.role !== 'guest') { renderExams(h.slice(6)); return window.scrollTo({ top: 0 }); }
     if (h === 'progress' && S.me.user.role !== 'guest') return renderProgress();
     if (h === 'notes' && S.me.user.role !== 'guest') return renderNotes();
     if (h.startsWith('s/')) return openSubject(h.slice(2));

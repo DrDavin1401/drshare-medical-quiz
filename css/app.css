@@ -66,6 +66,8 @@ button { cursor: pointer; }
 .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, #000); color: var(--on-primary); }
 .btn.big { padding: 12px 24px; font-size: 16px; } .btn.sm { padding: 5px 11px; font-size: 13px; }
 .botbuy { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: var(--accent-soft); border: 1px solid var(--accent-line); text-align: center; }
+.botbuy .orline { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.botbuy .orline::before, .botbuy .orline::after { content: ""; flex: 1; border-top: 1px solid var(--accent-line); }
 a.btn { display: inline-block; text-decoration: none; text-align: center; }
 .btn.danger { color: var(--bad); } .btn.danger:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
 .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); padding-inline: 8px; }
@@ -352,6 +354,41 @@ b.good { color: var(--good); } b.mid { color: var(--warn); } b.low { color: var(
 :root { --q-page: #ffffff; --q-box: #daecf6; --q-info: #e5e8ec; --q-ink: #14202e; --q-flag: #d8322a; --q-out: #fcefd6; --q-out-ink: #6d4a0c; --q-btn: #0f6cbf; --q-edge: #c4ccd6; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --q-page: #0a1426; --q-box: #15304a; --q-info: #1c2940; --q-ink: #e6eefa; --q-out: #382d15; --q-out-ink: #f2d796; --q-btn: #2b7fd0; --q-edge: #3a4b69; } }
 body.quizzing { background: var(--q-page); }
+/* the quiz's own poster behind the questions: softly blurred over the whole screen, with its title and year as a strip above the question */
+body.quizzing.poster::before { content: ""; position: fixed; inset: -48px; z-index: -1; pointer-events: none; background: var(--poster) center / cover no-repeat; filter: blur(18px) brightness(.92); }
+body.quizzing.poster .mq-main::before { content: ""; flex: none; width: 100%; aspect-ratio: 1200 / 275; margin-bottom: -10px; border-radius: 10px; background: var(--poster) center 39.4% / 100% auto no-repeat; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); } /* the slice of the 1200x630 poster from y 140 to 415: title and year */
+body.quizzing.poster .qbtns > .muted { background: var(--surface); border-radius: 999px; padding: 3px 12px; }
+@media print { body.quizzing.poster::before, body.quizzing.poster .mq-main::before { display: none; } }
+/* clearer quiz screen: each answer is its own big button with a round letter, soft raised cards, a progress line under the clocks */
+body.quizzing .qbox, body.quizzing .qinfo, body.quizzing .outcome, body.quizzing .qnav { border-radius: 14px; }
+body.quizzing.poster :is(.qbox, .qinfo, .outcome, .qnav, .timebar, .card) { box-shadow: 0 10px 28px rgba(6, 18, 44, .22); }
+body.quizzing.poster .qbody .notebox { background: var(--surface); padding: 12px 14px; border-radius: 14px; box-shadow: 0 10px 28px rgba(6, 18, 44, .22); } /* nothing is written straight on the poster */
+body.quizzing .answers { gap: 9px; }
+body.quizzing .aopt { grid-template-columns: 30px minmax(0, 1fr) auto; gap: 12px; min-height: 52px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border-color: var(--q-edge); box-shadow: 0 1px 2px rgba(15, 31, 58, .08); transition: background .12s, border-color .12s, transform .08s; }
+body.quizzing .aopt .dot { display: none; }
+body.quizzing .aopt .al { width: 30px; height: 30px; min-width: 0; border-radius: 50%; display: grid; place-items: center; background: var(--q-info); font-size: 15px; line-height: 1; }
+body.quizzing .aopt[role="checkbox"] .al { border-radius: 8px; }
+body.quizzing .aopt:hover:not(:disabled) { background: color-mix(in srgb, var(--q-btn) 6%, var(--surface)); border-color: var(--q-btn); }
+body.quizzing .aopt:active:not(:disabled) { transform: scale(.99); }
+body.quizzing .aopt[aria-checked="true"]:not(.good):not(.bad) { background: color-mix(in srgb, var(--q-btn) 12%, var(--surface)); border-color: var(--q-btn); }
+body.quizzing .aopt[aria-checked="true"]:not(.good):not(.bad) .al { background: var(--q-btn); color: #fff; }
+body.quizzing .aopt.good { background: var(--good-bg); border-color: var(--good); } body.quizzing .aopt.good .al { background: var(--good); color: var(--surface); }
+body.quizzing .aopt.bad { background: var(--bad-bg); border-color: var(--bad); } body.quizzing .aopt.bad .al { background: var(--bad); color: var(--surface); }
+.qno small { font-size: 13px; font-weight: 500; opacity: .7; }
+.timebar.wide { overflow: hidden; padding-bottom: 11px; } .timebar .muted { white-space: nowrap; }
+.qtrack { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--line); } .qtrack i { display: block; height: 100%; background: var(--q-btn); transition: width .3s; }
+@media (max-width: 640px) { /* phones: the question starts higher on the screen */
+  body.quizzing .topbar .brand { display: none; }
+  body.quizzing .topbar-in { padding-top: 6px; padding-bottom: 6px; }
+  body.quizzing .wrap { padding-top: 10px; gap: 12px; }
+  body.quizzing .mq, body.quizzing .mq-main { gap: 12px; }
+  body.quizzing.poster .mq-main::before { margin-bottom: 0; }
+  body.quizzing .qinfo .qmark.base, .qflag .wq { display: none; }
+  body.quizzing .aopt { padding: 9px 10px; gap: 10px; }
+  body.quizzing .qbtns .btn { flex: 1; min-height: 48px; } body.quizzing .qnext { flex: 1; }
+}
+@media (max-width: 374px) { body.quizzing .timebar { gap: 6px; padding-inline: 8px; font-size: 12px; } body.quizzing .timebar .clock { padding-inline: 6px; } body.quizzing .timebar .tgrp { gap: 4px; } body.quizzing .timebar .clock > span[aria-hidden] { display: none; } body.quizzing .timebar .clock b { font-size: 15px; } }
+@media (max-width: 340px) { body.quizzing .topbar .topnav { justify-content: space-between; } body.quizzing .topbar .topnav a, body.quizzing .topbar .topnav button { padding-inline: 3px; font-size: 11px; } }
 .mq { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 22px; align-items: start; }
 .mq-main { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .que { display: grid; grid-template-columns: 162px minmax(0, 1fr); gap: 14px; align-items: start; scroll-margin-top: calc(var(--tb, 58px) + 14px); }

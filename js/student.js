@@ -12,9 +12,12 @@
   const tgAddr = v => { const l = String(v || '').trim(); return /^@\w{3,32}$/.test(l) ? 'https://t.me/' + l.slice(1) : l; };
   const botUrl = () => { const l = String((S.cfg.payment || {}).botUrl || '').trim(); return /^https:\/\/t\.me\/\w{3,32}$/.test(l) ? l : ''; };
   const botPrice = () => S.cfg.allPrice > 0 ? money(S.cfg.allPrice, S.cfg.currency) + per(S.cfg.allDays) : '';
+  const adminChat = () => { const l = tgAddr((S.cfg.payment || {}).link); return /^https:\/\/t\.me\/\w+$/.test(l) ? l : ''; }; // the admin's own Telegram chat (payment.link)
   const botBox = () => `<div class="botbuy"><b>មិនទាន់មានគណនី? · No account yet?</b>
     <a class="btn primary big" href="${esc(botUrl())}" target="_blank" rel="noopener">ទិញគណនី · Buy access</a>
-    <span class="hint">${botPrice() ? esc(botPrice()) + ' · ' : ''}In Telegram: press START, then “Buy access”.</span></div>`;
+    <span class="hint">${botPrice() ? esc(botPrice()) + ' · ' : ''}In Telegram: press START, then “Buy access”.</span>${adminChat() ? `
+    <span class="orline">ឬ · or</span>
+    <a class="btn big" href="${esc(adminChat())}" target="_blank" rel="noopener">ផ្ញើសារ · Message admin</a>` : ''}</div>`;
   const botAccess = locked => { // the "Get access" card when the bot sells the accounts
     const host = tgAddr((S.cfg.payment || {}).link);
     return `<div class="stack">
@@ -82,8 +85,15 @@
     if (!e.length) return '';
     return e.includes('never') ? 'Full access' : 'Access until ' + fmtDate(e.sort().pop());
   }
+  // the quiz's own poster is the background while doing the quiz and reading the result
+  function quizScreen() {
+    const c = S.subj.subject.cover;
+    document.body.classList.add('quizzing');
+    document.body.classList.toggle('poster', !!c);
+    if (c) document.body.style.setProperty('--poster', `url("${new URL(MQ.imgUrl(c), document.baseURI).href}")`); // full address: the style sheet lives in another folder
+  }
   function renderNav() {
-    document.body.classList.remove('quizzing');
+    document.body.classList.remove('quizzing', 'poster');
     if (!S.me) { nav.innerHTML = ''; return; }
     const h = location.hash;
     if (S.me.user.role === 'guest') { nav.innerHTML = '<a href="#/" class="on">Library</a><button type="button" id="signout">Sign in</button>'; document.getElementById('signout').onclick = signOut; return; }
@@ -703,7 +713,7 @@
     return `<div class="answers" role="${multi ? 'group' : 'radiogroup'}" aria-label="Answers">${it.order.map((oi, pos) => {
       const sel = it.pick.includes(oi), corr = q.answer.includes(oi), cls = !reveal ? '' : corr ? ' good' : sel ? ' bad' : '';
       const res = !reveal ? '' : corr ? '✓<span class="sronly"> correct answer</span>' : sel ? '✗<span class="sronly"> your answer, not correct</span>' : '';
-      return `<button type="button" class="aopt${cls}" data-oi="${oi}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${sel}" ${reveal ? 'disabled' : ''}><span class="dot${multi ? ' sq' : ''}" aria-hidden="true"></span><span class="al">${labelOf(q, pos)}.</span><span class="t">${esc(q.options[oi])}</span><span class="res">${res}</span></button>`;
+      return `<button type="button" class="aopt${cls}" data-oi="${oi}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${sel}" ${reveal ? 'disabled' : ''}><span class="dot${multi ? ' sq' : ''}" aria-hidden="true"></span><span class="al">${labelOf(q, pos)}</span><span class="t">${esc(q.options[oi])}</span><span class="res">${res}</span></button>`;
     }).join('')}</div>`;
   }
   function outcomeHtml(q, it) {
@@ -713,9 +723,9 @@
   }
   /* one question: the grey info box on the left, the light-blue box with the answers on the right */
   function queHtml(q, it, n, o) {
-    const flagIn = `${FLAG}<span>${o.flagBtn ? (it.flag ? 'Remove flag' : 'Flag question') : 'Flagged'}</span>`;
+    const flagIn = `${FLAG}<span>${o.flagBtn ? (it.flag ? 'Remove flag' : 'Flag<span class="wq"> question</span>') : 'Flagged'}</span>`; // phones say just "Flag"
     const flag = o.flagBtn ? `<button class="qflag" id="flag" type="button" aria-pressed="${!!it.flag}">${flagIn}</button>` : it.flag ? `<span class="qflag" aria-pressed="true">${flagIn}</span>` : '';
-    return `<div class="que" id="que-${n}"><aside class="qinfo"><h2 class="qno">Question <b>${n + 1}</b></h2><span class="qstate ${o.tone || ''}">${o.state}</span><span>${o.mark}</span>${flag}<span class="qmeta">${q.code ? esc(q.code) + ' · ' : ''}${esc(topicOf(q))}${q.page ? ' · Ref p. ' + esc(q.page) : ''}</span></aside>
+    return `<div class="que" id="que-${n}"><aside class="qinfo"><h2 class="qno">Question <b>${n + 1}</b>${o.total ? `<small> of ${o.total.toLocaleString('en-US')}</small>` : ''}</h2><span class="qstate ${o.tone || ''}">${o.state}</span><span class="qmark${o.reveal ? '' : ' base'}">${o.mark}</span>${flag}<span class="qmeta">${q.code ? esc(q.code) + ' · ' : ''}${esc(topicOf(q))}${q.page ? ' · Ref p. ' + esc(q.page) : ''}</span></aside>
       <div class="qbody"><div class="qbox">${srcTag(S.subj.subject.id)}<p class="stem">${esc(q.stem)}</p>
         ${q.img && q.img.length ? `<div class="figs">${q.img.map(s => `<button type="button" data-zoom="${esc(MQ.imgUrl(s))}" aria-label="Enlarge image"><img src="${esc(MQ.imgUrl(s))}" alt="Image for question ${n + 1}" loading="lazy"></button>`).join('')}</div>` : ''}
         ${q.khmer ? '<p><span class="badge warn">Translated from Khmer</span></p>' : ''}
@@ -747,14 +757,14 @@
     const z = S.quiz, it = z.items[z.i], q = Q(it.id), total = z.items.length, exam = z.mode === 'exam', reveal = !exam && it.done;
     const answered = exam ? z.items.filter(x => x.pick.length).length : z.items.filter(x => x.done).length, right = z.items.filter(x => x.ok).length, multi = q.type === 'multi';
     const flagged = z.items.filter(x => x.flag).length, unanswered = total - answered, last = z.i + 1 >= total;
-    document.body.classList.add('quizzing');
+    quizScreen();
     /* the time bar is pinned under the top menu, so the time is always in view while scrolling */
     const ql = z.qms ? qRemain(z) : 0;
     const qgrp = z.qms ? `<span class="tgrp"><span class="muted">Question</span><span class="clock${ql <= Math.min(10000, z.qms / 3) ? ' low' : ''}" role="timer" aria-label="Time left for this question"><span aria-hidden="true">⏱</span> <b id="qclock" class="mono">${clockText(Math.max(0, ql))}</b></span></span>` : '';
     const tgrp = exam
       ? `<span class="tgrp"><span class="muted">${z.qms ? 'Exam' : 'Time left'}</span><span class="clock" role="timer" aria-label="Time left for the whole exam"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${clockText(z.endsAt - Date.now())}</b></span></span>`
       : `<span class="tgrp"><span class="muted">Time used</span><span class="clock watch" role="timer" aria-label="Time used"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${clockText(Math.floor((Date.now() - z.startedAt) / 1000) * 1000)}</b></span></span>`;
-    const timebar = `<div class="timebar wide${z.qms ? ' exam' : ''}" id="timebar">${qgrp}${tgrp}</div>`;
+    const timebar = `<div class="timebar wide${z.qms ? ' exam' : ''}" id="timebar">${qgrp}${tgrp}<span class="qtrack" role="progressbar" aria-label="Questions answered" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${answered}"><i style="width:${total ? 100 * answered / total : 0}%"></i></span></div>`;
     const tb = () => { const t = document.querySelector('.topbar'); if (t) document.documentElement.style.setProperty('--tb', t.offsetHeight + 'px'); }; // where the pinned time bar sits
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     if (exam && z.confirming) {
@@ -772,7 +782,7 @@
     const foot = `<button class="linkbtn navfinish" id="finishx" type="button">Finish attempt …</button>
       <p class="muted navhint">Keys: ${LET.slice(0, q.options.length).toLowerCase().split('').join(' ')} · ← →</p>
       ${canNote() ? `<p class="muted navhint">Your place is saved on this device. ${exam ? 'If you leave, the clock waits and you continue from the Library.' : 'You can leave now and continue another day from the Library.'}</p>` : ''}`;
-    view.innerHTML = `${timebar}<div class="mq"><section class="mq-main" aria-label="Question">${queHtml(q, it, z.i, { state, tone: reveal ? (it.ok ? 'ok' : 'no') : '', mark: reveal ? `Mark ${it.ok ? '1.00' : '0.00'} out of 1.00` : 'Base mark 1.00', reveal, flagBtn: true, clear: exam && it.pick.length > 0, after })}</section>${navHtml(z, false, page, count, foot)}</div>`;
+    view.innerHTML = `${timebar}<div class="mq"><section class="mq-main" aria-label="Question">${queHtml(q, it, z.i, { state, tone: reveal ? (it.ok ? 'ok' : 'no') : '', mark: reveal ? `Mark ${it.ok ? '1.00' : '0.00'} out of 1.00` : 'Base mark 1.00', reveal, flagBtn: true, clear: exam && it.pick.length > 0, after, total })}</section>${navHtml(z, false, page, count, foot)}</div>`;
     view.querySelectorAll('.aopt').forEach(b => b.onclick = () => choose(+b.dataset.oi));
     wireNotes(view, S.subj.subject.id); wireZoom();
     on('prev', () => goTo(z.i - 1)); on('next', next); on('check', check);
@@ -830,7 +840,7 @@
   function renderResults() {
     const z = S.quiz, done = z.items.filter(x => x.done), right = done.filter(x => x.ok).length, wrong = done.filter(x => !x.ok), pct = done.length ? Math.round(100 * right / done.length) : 0;
     const exam = z.mode === 'exam', used = (exam ? Math.min(z.finishedAt, z.endsAt) : z.finishedAt) - z.startedAt;
-    document.body.classList.add('quizzing');
+    quizScreen();
     const by = {}; for (const it of done) { const t = topicOf(Q(it.id)); by[t] = by[t] || [0, 0]; by[t][1]++; if (it.ok) by[t][0]++; }
     const rows = [['Status', 'Finished'], ['Started', esc(longWhen(z.began))], ['Completed', esc(longWhen(z.finishedAt))], ['Duration', durText(used)],
       ['Marks', `${right.toFixed(2)}/${done.length.toFixed(2)}`], ['Grade', `<b>${(done.length ? 10 * right / done.length : 0).toFixed(2)}</b> out of 10.00 (<b>${pct}</b>%)`]];

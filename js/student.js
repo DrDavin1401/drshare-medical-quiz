@@ -246,7 +246,7 @@
   }
 
   /* where a quiz's questions come from (by quiz id): shown on every question, and used to group the quizzes */
-  const SOURCE = { 'des-examination-uhs': 'DES UHS', 'y2017': 'DES UHS', 'des-2020': 'DES UHS', 'usmle-2019': 'DES UHS', 'des-iu': 'DES IU' };
+  const SOURCE = { 'des-examination-uhs': 'DES UHS', 'y2017': 'DES UHS', 'y2018': 'DES UHS', 'des-2020': 'DES UHS', 'usmle-2019': 'DES UHS', 'des-iu': 'DES IU' };
   const srcTag = sid => SOURCE[sid] ? `<span class="srctag${SOURCE[sid] === 'DES IU' ? ' iu' : ''}">${SOURCE[sid]}</span>` : '';
   /* the quizzes in groups (DES UHS, DES IU, the rest), so a student goes straight to the right exam */
   const GROUPS = [['uhs', 'DES UHS', 'University of Health Sciences'], ['iu', 'DES IU', 'International University'], ['more', '', 'Free trial']];
@@ -430,7 +430,7 @@
   const topicOf = q => q.topic || 'General';
 
   /* ---------- exams: the curriculum of each exam type (what is in it, how far the student is, a mock exam for each subject) ---------- */
-  const EXAMS = [['des-examination-uhs', 'DES · UHS'], ['des-iu', 'DES · IU'], ['y2017', '2017 Questions'], ['des-2020', 'DES 2020'], ['usmle-2019', 'USMLE 2019']]; // shown first, in this order; other quizzes follow
+  const EXAMS = [['des-examination-uhs', 'DES · UHS'], ['des-iu', 'DES · IU'], ['y2017', '2017 Questions'], ['y2018', '2018 Questions'], ['des-2020', 'DES 2020'], ['usmle-2019', 'USMLE 2019']]; // shown first, in this order; other quizzes follow
   const MOCK_N = 50; // questions in the mock exam of one subject
   const topicCounts = {}; // a website built before the counts were written to it: counted once from the questions
   const num = n => Number(n || 0).toLocaleString('en-US');

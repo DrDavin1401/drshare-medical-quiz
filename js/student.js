@@ -670,7 +670,7 @@
     return `<div class="outcome ${it.ok ? 'ok' : 'no'}" aria-live="polite"><b class="ohead">${head}</b><p>${lead}: <b>${q.answer.map(oi => labelOf(q, it.order.indexOf(oi)) + '. ' + esc(q.options[oi])).join(' · ')}</b></p>${q.explain ? `<p>${esc(q.explain)}</p>` : ''}${q.note ? `<p class="note">${esc(q.note)} The answer shown here was corrected.</p>` : ''}${q.flag === 'added' ? '<p class="note">Added answer: the original source had no marked answer for this question.</p>' : ''}</div>`;
   }
   /* where a question comes from, shown on every question so students see it at a glance (by quiz id; a quiz not listed shows nothing) */
-  const SOURCE = { 'des-examination-uhs': 'DES UHS', 'des-2020': 'DES UHS', 'usmle-2019': 'DES UHS', 'des-iu': 'DES IU' };
+  const SOURCE = { 'des-examination-uhs': 'DES UHS', 'y2017': 'DES UHS', 'des-2020': 'DES UHS', 'usmle-2019': 'DES UHS', 'des-iu': 'DES IU' };
   const srcTag = sid => SOURCE[sid] ? `<span class="srctag${SOURCE[sid] === 'DES IU' ? ' iu' : ''}">${SOURCE[sid]}</span>` : '';
   /* one question: the grey info box on the left, the light-blue box with the answers on the right */
   function queHtml(q, it, n, o) {

@@ -45,15 +45,46 @@
 
   /* Device limit: the host's small counter service (a Google web app) remembers which devices use each account.
      A plain-text POST is sent, so the browser makes no pre-flight request. Each device has a random id kept on that device only. */
-  const DEVK = 'mq_device_id'; let devChecked = 0;
+  const DEVK = 'mq_device_id'; let devChecked = 0, lostWhy = '';
   const devId = () => { let d = MQ.store.get(DEVK); if (!/^[a-f0-9]{32}$/.test(d || '')) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); MQ.store.set(DEVK, d); } return d; };
   const devLabel = () => { const ua = navigator.userAgent || '', os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad|iPod/i.test(ua) ? 'iPhone/iPad' : /Windows/i.test(ua) ? 'Windows' : /Mac OS/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : 'Other',
     br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser'; return os + ' - ' + br; };
-  async function devCall(url, a, ses, ms) {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms || 20000);
-    try { const r = await fetch(url, { method: 'POST', body: JSON.stringify({ a, u: ses.u, d: devId(), k: ses.dk, n: devLabel() }), signal: ctl.signal }); return await r.json(); }
+  /* Place: the approximate city of this internet connection, for the host's sign-in map. No GPS and no permission box:
+     a free lookup service answers from the connection's address; only the city, country and a rounded position are sent on. */
+  const PLACEK = 'mq_place';
+  async function place(fresh) {
+    const saved = json(PLACEK, null);
+    if (!fresh && saved && Date.now() - saved.at < 6 * 3600000) return saved.v;
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
+    try {
+      const j = await (await fetch('https://get.geojs.io/v1/ip/geo.json', { signal: ctl.signal, referrerPolicy: 'no-referrer' })).json();
+      const la = Math.round(parseFloat(j.latitude) * 10) / 10, lo = Math.round(parseFloat(j.longitude) * 10) / 10;
+      if (!isFinite(la) || !isFinite(lo)) return null;
+      const v = { p: [j.city, j.country].filter(Boolean).join(', ').slice(0, 60), la, lo };
+      MQ.store.set(PLACEK, JSON.stringify({ at: Date.now(), v })); return v;
+    } catch { return null; } // no answer: sign-in goes on without a place
     finally { clearTimeout(t); }
   }
+  async function devCall(url, a, ses, ms) {
+    const where = await place(a === 'reg');
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms || 20000);
+    try { const r = await fetch(url, { method: 'POST', body: JSON.stringify({ a, u: ses.u, d: devId(), k: ses.dk, n: devLabel(), ...where }), signal: ctl.signal }); return await r.json(); }
+    finally { clearTimeout(t); }
+  }
+  /* Is this device still allowed? Signs out (401) when a newer device or the host removed it. `maxAge` = how old the last good answer may be.
+     With the counter out of reach the app keeps working; `strict` (opening a quiz) refuses once that has lasted a whole day. */
+  const GRACE = 24 * 3600000, okKey = u => 'mq_devok_' + u;
+  function forget(u) { MQ.store.del(SES); try { Object.keys(localStorage).filter(k => k.startsWith('mq_cache_' + u + '_')).forEach(k => localStorage.removeItem(k)); } catch {} }
+  async function devCheck(ses, st, maxAge, strict) {
+    if (ses.guest || !st.deviceUrl) return;
+    if (!ses.dk) { MQ.store.del(SES); throw err('Please sign in again to continue.', 401); }
+    if (Date.now() - devChecked <= maxAge) return;
+    let r = null; try { r = await devCall(st.deviceUrl, 'chk', ses, 8000); } catch { /* offline or out of reach */ }
+    if (r && r.ok === false && r.error === 'removed') { forget(ses.u); lostWhy = 'This device was signed out: the account was used on another device, or the host reset it. Please sign in again.'; throw err(lostWhy, 401); }
+    if (r && r.ok === true) { devChecked = Date.now(); MQ.store.set(okKey(ses.u), String(devChecked)); return; }
+    if (strict && Date.now() - (+MQ.store.get(okKey(ses.u)) || 0) > GRACE) throw err('Please connect to the internet, so this device can be checked. Then open the quiz again.', 403);
+  }
+  MQ.deviceCheck = async maxAge => { const ses = sess(); if (!ses) throw err(lostWhy || 'Please sign in again.', 401); await devCheck(ses, await site(), maxAge === undefined ? 120000 : maxAge); };
 
   async function key(raw, usage) { return crypto.subtle.importKey('raw', raw, usage === 'kdf' ? 'PBKDF2' : 'AES-GCM', false, usage === 'kdf' ? ['deriveKey', 'deriveBits'] : ['decrypt']); }
   // Accounts named after a person are listed by a fingerprint ("h") of the username, the others by the username itself ("u").
@@ -82,7 +113,7 @@
         if (r && r.error === 'limit') throw err(`This account is already used on ${r.max || 3} devices, the most allowed. Sign in on one of those devices, or ask the host to reset your devices.`, 403);
         throw err('Could not check your devices. Please try again in a moment.', 503);
       }
-      devChecked = Date.now();
+      devChecked = Date.now(); lostWhy = ''; MQ.store.set(okKey(un), String(devChecked));
     }
     MQ.store.set(SES, JSON.stringify(ses));
     return { token: 'static', user: pubUser(ses) };
@@ -97,16 +128,7 @@
       } catch (e) { if (e.status === 401) throw e; /* offline: keep going with the saved copy */ }
     }
     const st = await site();
-    if (!ses.guest && st.deviceUrl) { // device limit: still allowed on this device? (an old sign-in without the device key must sign in again; offline or counter unreachable keeps working)
-      if (!ses.dk) { MQ.store.del(SES); throw err('Please sign in again to continue.', 401); }
-      if (Date.now() - devChecked > 300000) {
-        try {
-          const r = await devCall(st.deviceUrl, 'chk', ses, 8000);
-          if (r && r.ok === false && r.error === 'removed') { MQ.store.del(SES); throw err('Please sign in again on this device. Each account works on a limited number of devices.', 401); }
-          if (r && r.ok) devChecked = Date.now();
-        } catch (e) { if (e.status === 401) throw e; }
-      }
-    }
+    await devCheck(ses, st, 120000); // device limit: still allowed on this device?
     const doc = prog(ses.u);
     const subjects = st.subjects.map(s => ({ ...s, published: true, access: access(s, ses) }));
     const reqs = json(REQ + '_' + ses.u, []).map(r => ({ t: r.t, items: r.items, amount: r.amount, currency: st.currency,
@@ -127,7 +149,11 @@
     const st = await site(), s = st.subjects.find(x => x.id === id);
     if (!s) throw err('Subject not found.', 404);
     if (!access(s, ses)) throw err('You do not have access to this subject yet.', 403);
-    const f = await load(`data/s/${id}.json`);
+    // every opening of a locked quiz asks the counter, while the questions download; a refusal wins over everything else
+    const [dev, got] = await Promise.allSettled([s.level === 'open' ? null : devCheck(ses, st, 0, true), load(`data/s/${id}.json`)]);
+    if (dev.status === 'rejected') throw dev.reason;
+    if (got.status === 'rejected') throw got.reason;
+    const f = got.value;
     let questions;
     if (f.open) questions = f.questions;
     else {

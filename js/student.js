@@ -324,7 +324,7 @@
       body.innerHTML = `<form id="f" class="stack" novalidate>
         <div class="field"><label for="u">Username</label><input id="u" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
         <div class="field"><label for="p">Password</label><input id="p" type="password" autocomplete="current-password"></div>
-        <p class="err" id="err" role="alert">${esc(msg || '')}</p><button class="btn primary big" id="go" type="submit">Sign in</button>
+        <p class="err" id="err" role="alert">${esc(msg || '')}</p><button class="btn primary big" id="go" type="submit">Sign in</button>${c.deviceUrl ? '<p class="hint">Signing in records this device and its approximate city. <a href="privacy.html">Privacy policy</a></p>' : ''}
         ${STORE ? '<p class="hint">Sign in with your Dr.Medical Quiz username and password. No account? Use “Try it free” below. <a href="privacy.html">Privacy policy</a></p>'
           : botUrl() ? botBox() + '<p class="hint">Questions? Use “Request access” and the host will contact you.</p>'
           : `<p class="hint">No account yet? ${c.allowSignup ? 'Choose “Create account”, or use' : 'Use'} “Request access” and the host will contact you.</p>`}</form>`;
@@ -417,6 +417,7 @@
       S.subj = await api('/subject/' + id);
       try { MQ.store.set(cacheKey(id), JSON.stringify(S.subj)); } catch {}
     } catch (e) {
+      if (e.status === 401) return kicked(e.message); // this device was removed
       let cached = null; try { cached = JSON.parse(MQ.store.get(cacheKey(id)) || 'null'); } catch {}
       if (e.offline && cached) { S.subj = cached; toast('Offline: using the saved copy'); }
       else { toast(e.message); location.hash = '#/'; return; }
@@ -921,7 +922,7 @@
       ${payments.length ? `<h3>Your payments</h3><div class="tablewrap"><table><thead><tr><th>Date</th><th>For</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>${payments.map(p => `<tr><td>${esc(fmtDate(p.t))}</td><td>${p.items === 'all' ? 'All subjects' : esc(p.items.map(id => (subjects.find(s => s.id === id) || { name: id }).name).join(', '))}</td><td class="num">${money(p.amount, p.currency)}</td><td><span class="badge ${p.status === 'approved' ? 'good' : p.status === 'rejected' ? 'bad' : 'warn'}">${esc(p.status)}</span></td></tr>`).join('')}</tbody></table></div>` : ''}</section>
     <section class="card narrow"><h2>Change password</h2><form id="cf" class="stack" novalidate><div class="cols2"><div class="field"><label for="op">Current password</label><input id="op" type="password" autocomplete="current-password"></div><div class="field"><label for="np">New password</label><input id="np" type="password" autocomplete="new-password"></div></div>
       <p class="err" id="cerr" role="alert"></p><div><button class="btn" type="submit">Change password</button></div></form></section>
-    ${user.role !== 'guest' && S.cfg.deviceUrl ? '<section class="card narrow"><h2>What your host can see</h2><p class="muted">Your host can see which quizzes you finish and your scores, so they can help you. Your notes stay private on your device.</p></section>' : ''}
+    ${user.role !== 'guest' && S.cfg.deviceUrl ? '<section class="card narrow"><h2>What your host can see</h2><p class="muted">Your host can see which quizzes you finish and your scores, and which devices use your account with their approximate city. Your notes stay private on your device.</p></section>' : ''}
     ${user.role === 'admin' ? '' : '<section class="card narrow"><h2>Delete my account</h2><p class="muted">This removes your account and your progress. It cannot be undone.</p><div><button class="btn danger" id="del" type="button">Delete my account</button></div></section>'}`;
     if (STORE) view.insertAdjacentHTML('beforeend', '<p class="hint" style="text-align:center"><a href="privacy.html">Privacy policy</a></p>');
     if (STATIC) { for (const id of ['cf', 'del']) { const el = document.getElementById(id); if (el) el.closest('section').remove(); } }
@@ -1051,6 +1052,22 @@
     window.scrollTo({ top: 0 });
   }
 
+  /* ---------- device limit: a device that was removed is signed out while the app is open ---------- */
+  function kicked(msg) {
+    if (!S.me || S.me.user.role === 'guest') return;
+    if (S.screen === 'quiz') saveResume(); // the quiz place is kept for the next sign-in
+    if (S.quiz && S.quiz.timer) clearInterval(S.quiz.timer);
+    MQ.clearToken(); S.me = null; S.subj = null; S.quiz = null; S.screen = null; S.tab = 'in';
+    history.replaceState(null, '', location.pathname + location.search); // no hashchange, so the reason stays on screen
+    renderNav(); renderLanding(msg); window.scrollTo({ top: 0 });
+  }
+  async function watchDevice(maxAge) {
+    if (!S.me || S.me.user.role === 'guest' || !MQ.deviceCheck) return;
+    try { await MQ.deviceCheck(maxAge); } catch (e) { if (e.status === 401) kicked(e.message); }
+  }
+  setInterval(() => { if (!document.hidden) watchDevice(60000); }, 120000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) watchDevice(20000); });
+
   /* ---------- routing and start ---------- */
   function route() {
     if (!S.cfg) return;
@@ -1066,6 +1083,7 @@
     renderLibrary();
   }
   addEventListener('hashchange', route);
+  addEventListener('hashchange', () => { if (!location.hash.startsWith('#/s/')) watchDevice(20000); }); // opening a quiz checks by itself
   (async function boot() {
     try { S.cfg = await api('/config'); MQ.applyConfig(S.cfg); }
     catch (e) { view.innerHTML = '<section class="card"><p>The app could not load. Check your internet connection and reload.</p></section>'; return; }

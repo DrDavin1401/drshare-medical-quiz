@@ -112,7 +112,7 @@
   addEventListener('appinstalled', () => { box.hidden = true; });
   if (isIOS) showTip('On iPhone or iPad: tap the Share button ⬆️, then “Add to Home Screen”.');
   else if (isAndroid) setTimeout(() => { if (!deferred) showTip('On Android: open the browser menu ⋮, then tap “Install app” or “Add to Home screen”.'); }, 2500);
-  const mountTip = () => { view.insertBefore(box, view.children[1] || null); };
+  const mountTip = () => { view.insertBefore(box, view.querySelector(':scope > .realcard, :scope > .wheelcard') || view.children[1] || null); }; // below the quizzes, which come first
   if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
   /* ---------- specialty wheel (កង់វិល): the 22 specialties of the specialist-doctor selection; a spin picks one, then the student practises its closest questions ---------- */
@@ -149,16 +149,17 @@
     return `<svg class="wheel" viewBox="0 0 400 400" role="img" aria-label="Wheel of ${n} specialties"><circle cx="200" cy="200" r="197" fill="#0b2a63"/>${SPEC.map((s, i) =>
       `<g data-slice="${i}" transform="rotate(${(i * a).toFixed(3)} 200 200)"><path d="${slice}" fill="${wcol(i)}" stroke="#fff" stroke-width="1.4"/><text x="${tx}" y="200" transform="rotate(-90 200 200)" dominant-baseline="central" font-size="11">${esc(s[2])}</text></g>`).join('')}</svg>`;
   }
-  function wheelSection() {
-    return `<section class="card wheelcard" aria-label="Specialty wheel"><div class="wheelhead"><h2><span class="kh" lang="km">កង់វិល</span> <span class="muted">· Specialty wheel</span></h2>
-      <p class="muted">Spin the wheel, or choose from the list, to pick the specialty you will sit. Then take a real exam in it, or practise its questions.</p></div>
+  function wheelSection() { // folded until the student taps it: it is long, and the quizzes matter more
+    return `<details class="card wheelcard" aria-label="Specialty wheel"${S.wheelOpen ? ' open' : ''}><summary class="wheelhead"><h2><span class="kh" lang="km">កង់វិល</span> <span class="muted">· Specialty wheel</span></h2><span class="muted">Tap to choose your specialty</span></summary><div class="stack">
+      <p class="muted">Spin the wheel, or choose from the list, to pick the specialty you will sit. Then take a real exam in it, or practise its questions.</p>
       <div class="wheelgrid"><div class="wheelwrap"><div class="wpointer" aria-hidden="true"></div>${wheelSvg()}<button class="whub" id="spin" type="button" aria-label="Spin the wheel">SPIN</button></div>
       <div class="wres" id="wres" aria-live="polite"></div></div>
       <div class="wpick"><span class="label">Or choose a specialty yourself</span>
-        <div class="wlist" role="group" aria-label="Choose a specialty">${SPEC.map((s, i) => `<button class="wopt" type="button" data-pick="${i}" aria-pressed="false" style="--c:${wcol(i)}"><span class="wnum" aria-hidden="true">${i + 1}</span><span class="wtxt"><span class="kh" lang="km">${esc(s[0])}</span><span class="wfr2">${esc(s[2])}</span></span></button>`).join('')}</div></div></section>`;
+        <div class="wlist" role="group" aria-label="Choose a specialty">${SPEC.map((s, i) => `<button class="wopt" type="button" data-pick="${i}" aria-pressed="false" style="--c:${wcol(i)}"><span class="wnum" aria-hidden="true">${i + 1}</span><span class="wtxt"><span class="kh" lang="km">${esc(s[0])}</span><span class="wfr2">${esc(s[2])}</span></span></button>`).join('')}</div></div></div></details>`;
   }
   function wireWheel() {
     const svg = view.querySelector('.wheel'), res = document.getElementById('wres'), hub = document.getElementById('spin'); if (!svg || !res || !hub) return;
+    const fold = view.querySelector('details.wheelcard'); if (fold) fold.ontoggle = () => { S.wheelOpen = fold.open; };
     const n = SPEC.length, a = 360 / n, W = S.wheel || (S.wheel = { rot: 0, idx: -1, until: 0 });
     const pickBtns = [...view.querySelectorAll('[data-pick]')];
     const mark = i => { svg.querySelectorAll('.win').forEach(g => g.classList.remove('win')); const g = svg.querySelector(`[data-slice="${i}"]`); if (g) g.classList.add('win'); pickBtns.forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.pick === i))); };
@@ -244,6 +245,33 @@
     S.realRun = true; S.specName = null; showRules(shuffle(pool()).slice(0, REAL.n));
   }
 
+  /* where a quiz's questions come from (by quiz id): shown on every question, and used to group the quizzes */
+  const SOURCE = { 'des-examination-uhs': 'DES UHS', 'y2017': 'DES UHS', 'des-2020': 'DES UHS', 'usmle-2019': 'DES UHS', 'des-iu': 'DES IU' };
+  const srcTag = sid => SOURCE[sid] ? `<span class="srctag${SOURCE[sid] === 'DES IU' ? ' iu' : ''}">${SOURCE[sid]}</span>` : '';
+  /* the quizzes in groups (DES UHS, DES IU, the rest), so a student goes straight to the right exam */
+  const GROUPS = [['uhs', 'DES UHS', 'University of Health Sciences'], ['iu', 'DES IU', 'International University'], ['more', '', 'Free trial']];
+  const groupOf = s => SOURCE[s.id] === 'DES UHS' ? 'uhs' : SOURCE[s.id] === 'DES IU' ? 'iu' : 'more';
+  function quizGroups(list, card, moreFirst) {
+    const order = moreFirst ? [GROUPS[2], GROUPS[0], GROUPS[1]] : GROUPS;
+    const rank = s => { const i = EXAMS.findIndex(e => e[0] === s.id); return i < 0 ? EXAMS.length : i; }; // the whole DES quiz of a university comes first
+    return order.map(([key, tag, title]) => {
+      const subs = list.filter(s => groupOf(s) === key).sort((a, b) => rank(a) - rank(b));
+      if (!subs.length) return '';
+      return `<section class="stack qgroup" id="g-${key}"><h2 class="ghead">${tag ? srcTag(subs[0].id) : ''}<span>${key === 'more' && !subs.every(s => s.open || /free/i.test(s.name)) ? 'Other quizzes' : title}</span></h2><div class="grid">${subs.map(card).join('')}</div></section>`;
+    }).join('');
+  }
+  /* two big buttons that jump to a group */
+  function jumpBar(list) {
+    const found = GROUPS.filter(g => g[1] && list.some(s => groupOf(s) === g[0]));
+    if (found.length < 2) return '';
+    return `<nav class="jump" aria-label="Choose your exam">${found.map(([key, tag]) => { const n = list.filter(s => groupOf(s) === key).length; return `<button type="button" class="jbtn ${key}" data-jump="g-${key}"><b>${tag}</b><span>${n} quiz${n === 1 ? '' : 'zes'}</span></button>`; }).join('')}</nav>`;
+  }
+  const scrollUnderBar = el => { // bring an element to the top of the screen, just below the top bar
+    const bar = document.querySelector('.topbar'), off = bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0;
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - off - 10, behavior: 'smooth' });
+  };
+  const wireJumps = () => view.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { const t = document.getElementById(b.dataset.jump); if (t) scrollUnderBar(t); });
+
   /* ---------- landing: sign in, create account, request access ---------- */
   function catalogue() {
     const subs = S.cfg.subjects || [];
@@ -251,10 +279,10 @@
   }
   const quizCover = s => s.cover ? `<div class="qcover"><img src="${esc(MQ.imgUrl(s.cover))}" alt="" loading="lazy"></div>` : '';
   function quizCards(subs) {
-    return `<section class="stack"><h2>Quiz library</h2><div class="grid">${subs.map(s => `
+    return quizGroups(subs, s => `
       <div class="card subject${s.cover ? ' hascover' : ''}">${quizCover(s)}<div class="head"><h3>${esc(s.name)}</h3><span class="badge ${s.free ? 'good' : ''}">${esc(!s.open && s.free ? 'Free · sign in' : priceText(s))}</span></div>
       <p class="muted">${esc(descText(s))}</p><p class="mono muted">${s.qcount} questions${s.topics.length ? ' · ' + s.topics.length + ' topics' : ''}</p>
-      ${STATIC && s.open ? `<div><button class="btn primary" data-try type="button">Try it free</button></div>` : STATIC ? `<p class="muted" style="font-size:13px">Sign in with your account to practice this quiz.</p>` : ''}</div>`).join('')}</div></section>`;
+      ${STATIC && s.open ? `<div><button class="btn primary" data-try type="button">Try it free</button></div>` : STATIC ? `<p class="muted" style="font-size:13px">Sign in with your account to practice this quiz.</p>` : ''}</div>`, true);
   }
   /* the "how to use" video: wide, 86 s, music only; nothing downloads until Play is pressed */
   const howto = open => `<section class="card howto"><details${open ? ' open' : ''}>
@@ -275,9 +303,9 @@
       <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>
       <div id="authBody"></div></section>
     ${howto(true)}</div>
+    ${catalogue()}
     ${realBanner()}
-    ${wheelSection()}
-    ${catalogue()}`;
+    ${wheelSection()}`;
     mountTip(); wireFiles(); wireWheel(); wireReal();
     view.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderLanding(); });
     view.querySelectorAll('[data-try]').forEach(b => b.onclick = async () => { MQ.staticGuest(); S.me = await api('/me'); route(); window.scrollTo({ top: 0 }); });
@@ -343,11 +371,9 @@
     const { user, subjects, progress, log } = S.me;
     view.innerHTML = `
     <section class="hero"><span class="label">Library</span><h1>Hello, ${esc(firstName(user.name))}</h1><p class="sub${S.cfg.welcome ? ' wish' : ''}">${esc(S.cfg.welcome || S.cfg.tagline)}</p></section>
-    ${howto(false)}
+    ${jumpBar(subjects)}
     ${resumeCards()}
-    ${realBanner()}
-    ${wheelSection()}
-    ${subjects.length ? `<div class="grid">${subjects.map(s => {
+    ${subjects.length ? quizGroups(subjects, s => {
       const p = progress[s.id] || { seen: 0, correct: 0, missed: 0 }, pct = s.qcount ? Math.round(100 * p.seen / s.qcount) : 0, note = accessNote(s);
       return `<div class="card subject${s.cover ? ' hascover' : ''}">${quizCover(s)}<div class="head"><h3>${esc(s.name)}</h3>${s.access ? `<span class="badge ${s.free ? 'good' : ''}">${esc(note || 'Open')}</span>` : '<span class="badge warn">Locked</span>'}</div>
         <p class="muted">${esc(descText(s))}</p>
@@ -355,11 +381,14 @@
         ${s.access ? `<button class="btn primary" data-open="${esc(s.id)}" type="button" ${s.qcount ? '' : 'disabled'}>${s.qcount ? 'Practice' : 'No questions yet'}</button>`
           : (user.role === 'guest' ? `<div class="row"><span class="muted">${esc(priceText(s))}</span><button class="btn primary" data-signin type="button">Sign in to unlock</button></div>`
             : `<div class="row"><span class="muted">${esc(priceText(s))}</span><button class="btn primary" data-unlock="${esc(s.id)}" type="button">Get access</button></div>`)}</div>`;
-    }).join('')}</div>` : '<section class="card"><p class="muted">No quizzes are published yet. Please check back soon.</p></section>'}
+    }, user.role === 'guest') : '<section class="card"><p class="muted">No quizzes are published yet. Please check back soon.</p></section>'}
+    ${realBanner()}
+    ${wheelSection()}
+    ${howto(false)}
     ${fileSection(S.me.files, 'library')}
     ${log.length ? `<section class="card"><h2>Recent practice</h2><div class="tablewrap"><table><thead><tr><th>When</th><th>Subject</th><th>Mode</th><th class="num">Score</th></tr></thead><tbody>${log.slice(0, 6).map(l => {
       const sub = subjects.find(s => s.id === l.sid); return `<tr><td>${esc(MQ.fmtDateTime(l.t))}</td><td>${esc(sub ? sub.name : l.sid)}</td><td>${esc(l.mode)}</td><td class="num">${l.ok} / ${l.total}</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}`;
-    mountTip(); wireFiles(); wireWheel(); wireReal();
+    mountTip(); wireFiles(); wireWheel(); wireReal(); wireJumps();
     view.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { location.hash = '#/s/' + b.dataset.open; });
     view.querySelectorAll('[data-resume]').forEach(b => b.onclick = () => { S.resumeNow = b.dataset.resume; location.hash = '#/s/' + b.dataset.resume; });
     view.querySelectorAll('[data-unlock]').forEach(b => b.onclick = () => { S.unlock = b.dataset.unlock; location.hash = '#/account'; });
@@ -382,6 +411,7 @@
       if (e.offline && cached) { S.subj = cached; toast('Offline: using the saved copy'); }
       else { toast(e.message); location.hash = '#/'; return; }
     }
+    S.topicsOpen = S.moreOpen = false; // a newly opened quiz starts with its settings folded
     const pre = S.preTopics; S.preTopics = null; // topics chosen on the specialty wheel
     const have = new Set((S.subj.questions || []).map(q => q.topic || 'General')), preSet = pre && pre.filter(t => have.has(t)).length ? new Set(pre.filter(t => have.has(t))) : null;
     const pr = pref.get(); S.pick = { topics: preSet, count: pr.count ?? 20, mode: pr.mode || 'practice', source: 'all', shuffle: pr.shuffle ?? true, time: [30, 60, 90].includes(pr.time) ? pr.time : 0,
@@ -433,7 +463,7 @@
     }).join('');
     view.innerHTML = `
     <section class="hero"><span class="label">Exams</span><h1>Curriculum by exam</h1><p class="sub">Choose your exam. See the topics in its questions, follow your progress and take a mock exam.</p></section>
-    <div class="xtabs" role="group" aria-label="Exam type">${list.map(x => `<button class="xtab" type="button" data-exam="${esc(x.id)}" aria-pressed="${x.id === s.id}"><b>${esc(examLabel(x))}</b><span>${num(x.qcount)} questions${x.access ? '' : ' · locked'}</span></button>`).join('')}</div>
+    ${GROUPS.map(([key, tag]) => { const xs = list.filter(x => groupOf(x) === key); return !xs.length ? '' : `<div class="xgroup"><h2 class="ghead">${tag ? srcTag(xs[0].id) : '<span>Other</span>'}</h2><div class="xtabs" role="group" aria-label="${tag || 'Other'} exams">${xs.map(x => `<button class="xtab" type="button" data-exam="${esc(x.id)}" aria-pressed="${x.id === s.id}"><b>${esc(REAL.quizzes[x.id] ? 'All mixed' : examLabel(x))}</b><span>${num(x.qcount)} questions${x.access ? '' : ' · locked'}</span></button>`).join('')}</div></div>`; }).join('')}
     <section class="card xover" aria-label="About this exam">
       <div class="xtitle"><h2 class="kh">${esc(s.name)}</h2>${s.access ? `<span class="badge">${esc(accessNote(s) || 'Open')}</span>` : '<span class="badge warn">Locked</span>'}</div>
       ${s.desc ? `<p class="muted">${esc(s.desc)}</p>` : ''}
@@ -558,23 +588,35 @@
       <p class="muted">${r.ans} answered${rs.mode === 'exam' ? ` · ${clockText(rs.left)} left on the clock (it waits while you are away)` : ' · ' + r.ok + ' right'} · saved ${esc(fmtDate(rs.t))}</p>
       <div class="actions"><button class="btn ghost" id="rdisc" type="button">Discard it</button><button class="btn primary big" id="rcont" type="button">Continue</button></div>
       <p class="muted" style="font-size:12.5px;margin:0">Starting a new quiz below replaces this saved one.</p></section>`; })() : '';
+    /* two choices and Start are in view; topics and the rarely used settings are folded, each showing what is chosen */
+    const picked = topics.filter(t => S.pick.topics.has(t));
+    const topicText = picked.length === topics.length ? `All ${topics.length}` : !picked.length ? 'None chosen' : picked.length <= 2 ? picked.join(', ') : `${picked.length} of ${topics.length}`;
+    const srcText = { all: 'all questions', new: 'not seen yet', missed: 'missed before', notes: 'with my notes', tips: 'with a memory tip' }[S.pick.source];
+    const moreText = `${S.pick.qtime ? qtext(S.pick.qtime) + ' each' : 'no timer'}${S.pick.source === 'all' ? '' : ' · ' + srcText}`;
+    const fold = (key, title, chosen, open, body) => `<details class="fold" data-fold="${key}"${open ? ' open' : ''}><summary><b>${title}</b><span>${esc(chosen)}</span></summary><div class="stack">${body}</div></details>`;
     view.innerHTML = `
-    <section class="hero"><a href="#/" class="muted">← Library</a><h1>${esc(subject.name)}</h1><p class="sub">${esc(descText(subject))}</p></section>
+    <section class="hero setuphero"><a href="#/" class="muted">← Library</a>${srcTag(subject.id)}<h1>${esc(subject.name)}</h1><p class="sub">${esc(descText(subject))}</p></section>
     ${resumeCard}
-    <section class="card narrow" aria-label="Quiz settings">
-      ${topics.length > 1 ? `<div class="stack"><div class="row"><span class="label">Topics</span><button class="btn ghost sm" id="allT" type="button">${S.pick.topics.size === topics.length ? 'Clear all' : 'Select all'}</button></div>
-        <div class="chips">${topics.map(t => `<button class="chip" type="button" data-topic="${esc(t)}" aria-pressed="${S.pick.topics.has(t)}">${esc(t)} <span class="mono">${counts[t]}</span></button>`).join('')}</div></div>` : ''}
-      <div class="stack"><span class="label">Questions</span><div class="seg" role="group">${[10, 20, 40, 0].map(c => `<button type="button" data-count="${c}" aria-pressed="${S.pick.count === c}">${c || 'All'}</button>`).join('')}</div></div>
-      <div class="stack"><span class="label">Mode</span><div class="seg" role="group"><button type="button" data-mode="practice" aria-pressed="${S.pick.mode === 'practice'}">Practice · answer after each</button><button type="button" data-mode="exam" aria-pressed="${S.pick.mode === 'exam'}">Exam · answers at the end</button></div>
-        ${S.pick.mode === 'exam' ? `<span class="label" style="margin-top:6px">Total exam time</span><div class="seg" role="group">${[[0, '1 min per question'], [30, '30 min'], [60, '60 min'], [90, '90 min']].map(([m, t]) => `<button type="button" data-time="${m}" aria-pressed="${S.pick.time === m}">${t}</button>`).join('')}</div>
-          <span class="muted" style="font-size:13.5px">⏱ ${P.length ? `${S.pick.time || n} minute${(S.pick.time || n) === 1 ? '' : 's'} for ${n} question${n === 1 ? '' : 's'}. ` : ''}Pass mark ${S.cfg.passMark || 50}%. When time ends, the exam closes and is marked.</span>` : ''}</div>
-      <div class="stack"><span class="label">Time for each question</span><div class="seg" role="group">${QT_PRESETS.map(([s, t]) => `<button type="button" data-qt="${s}" aria-pressed="${!S.pick.qcustom && S.pick.qtime === s}">${t}</button>`).join('')}<button type="button" data-qt="c" aria-pressed="${!!S.pick.qcustom}">Your own</button><button type="button" data-qt="0" aria-pressed="${!S.pick.qcustom && S.pick.qtime === 0}">No timer</button></div>
-        ${S.pick.qcustom ? `<div class="field" style="max-width:240px"><label for="qtc">Seconds for each question (10 to 600)</label><input id="qtc" type="number" min="10" max="600" step="5" inputmode="numeric" value="${S.pick.qtime}"></div>` : ''}
-        <span class="muted" style="font-size:13.5px" id="qtnote">${qtNote()}</span></div>
-      <div class="stack"><span class="label">Draw from</span><div class="seg" role="group"><button type="button" data-source="all" aria-pressed="${S.pick.source === 'all'}">All</button><button type="button" data-source="new" aria-pressed="${S.pick.source === 'new'}" ${fresh ? '' : 'disabled'}>Not seen yet (${fresh})</button><button type="button" data-source="missed" aria-pressed="${S.pick.source === 'missed'}" ${missed ? '' : 'disabled'}>Missed before (${missed})</button>${withNotes >= 0 ? `<button type="button" data-source="notes" aria-pressed="${S.pick.source === 'notes'}" ${withNotes ? '' : 'disabled'}>With my notes (${withNotes})</button>` : ''}${withTips ? `<button type="button" data-source="tips" aria-pressed="${S.pick.source === 'tips'}">With a memory tip (${withTips})</button>` : ''}</div></div>
-      <label class="toggle"><input type="checkbox" id="shuf" ${S.pick.shuffle ? 'checked' : ''}> Shuffle the answer order</label>
-      <div class="row"><span class="muted">${P.length ? `${n} random question${n === 1 ? '' : 's'} from a pool of ${P.length}` : 'No questions match these settings'}</span><button class="btn primary big" id="start" type="button" ${P.length ? '' : 'disabled'}>Start quiz</button></div>
+    <section class="card narrow setupcard" aria-label="Quiz settings">
+      <div class="stack"><span class="label">1 · How many questions?</span><div class="seg" role="group">${[10, 20, 40, 0].map(c => `<button type="button" data-count="${c}" aria-pressed="${S.pick.count === c}">${c || 'All'}</button>`).join('')}</div></div>
+      <div class="stack"><span class="label">2 · Practice or exam?</span><div class="seg modeseg" role="group"><button type="button" data-mode="practice" aria-pressed="${S.pick.mode === 'practice'}"><b>Practice</b><small>answer after each</small></button><button type="button" data-mode="exam" aria-pressed="${S.pick.mode === 'exam'}"><b>Exam</b><small>answers at the end</small></button></div>
+        ${S.pick.mode === 'exam' ? `<span class="muted" style="font-size:13.5px">⏱ ${P.length ? `${S.pick.time || n} minute${(S.pick.time || n) === 1 ? '' : 's'} for ${n} question${n === 1 ? '' : 's'}. ` : ''}Pass mark ${S.cfg.passMark || 50}%. When time ends, the exam closes and is marked.</span>` : ''}</div>
+      ${topics.length > 1 ? fold('topics', 'Topics', topicText, S.topicsOpen || !picked.length, `<div class="row"><span class="muted">Tap a topic to add or remove it</span><button class="btn ghost sm" id="allT" type="button">${S.pick.topics.size === topics.length ? 'Clear all' : 'Select all'}</button></div>
+        <div class="chips">${topics.map(t => `<button class="chip" type="button" data-topic="${esc(t)}" aria-pressed="${S.pick.topics.has(t)}">${esc(t)} <span class="mono">${counts[t]}</span></button>`).join('')}</div>`) : ''}
+      ${fold('more', 'More options', moreText, S.moreOpen || S.pick.source !== 'all', `
+        ${S.pick.mode === 'exam' ? `<div class="stack"><span class="label">Total exam time</span><div class="seg" role="group">${[[0, '1 min per question'], [30, '30 min'], [60, '60 min'], [90, '90 min']].map(([m, t]) => `<button type="button" data-time="${m}" aria-pressed="${S.pick.time === m}">${t}</button>`).join('')}</div></div>` : ''}
+        <div class="stack"><span class="label">Time for each question</span><div class="seg" role="group">${QT_PRESETS.map(([s, t]) => `<button type="button" data-qt="${s}" aria-pressed="${!S.pick.qcustom && S.pick.qtime === s}">${t}</button>`).join('')}<button type="button" data-qt="c" aria-pressed="${!!S.pick.qcustom}">Your own</button><button type="button" data-qt="0" aria-pressed="${!S.pick.qcustom && S.pick.qtime === 0}">No timer</button></div>
+          ${S.pick.qcustom ? `<div class="field" style="max-width:240px"><label for="qtc">Seconds for each question (10 to 600)</label><input id="qtc" type="number" min="10" max="600" step="5" inputmode="numeric" value="${S.pick.qtime}"></div>` : ''}
+          <span class="muted" style="font-size:13.5px" id="qtnote">${qtNote()}</span></div>
+        <div class="stack"><span class="label">Draw from</span><div class="seg" role="group"><button type="button" data-source="all" aria-pressed="${S.pick.source === 'all'}">All</button><button type="button" data-source="new" aria-pressed="${S.pick.source === 'new'}" ${fresh ? '' : 'disabled'}>Not seen yet (${fresh})</button><button type="button" data-source="missed" aria-pressed="${S.pick.source === 'missed'}" ${missed ? '' : 'disabled'}>Missed before (${missed})</button>${withNotes >= 0 ? `<button type="button" data-source="notes" aria-pressed="${S.pick.source === 'notes'}" ${withNotes ? '' : 'disabled'}>With my notes (${withNotes})</button>` : ''}${withTips ? `<button type="button" data-source="tips" aria-pressed="${S.pick.source === 'tips'}">With a memory tip (${withTips})</button>` : ''}</div></div>
+        <label class="toggle"><input type="checkbox" id="shuf" ${S.pick.shuffle ? 'checked' : ''}> Shuffle the answer order</label>`)}
+      <div class="startrow"><button class="btn primary big startbig" id="start" type="button" ${P.length ? '' : 'disabled'}>▶ Start quiz</button>
+        <span class="muted">${P.length ? `${n} random question${n === 1 ? '' : 's'} from a pool of ${P.length}` : 'No questions match these settings'}</span></div>
     </section>`;
+    view.querySelectorAll('[data-fold]').forEach(d => {
+      d.ontoggle = () => { S[d.dataset.fold + 'Open'] = d.open; };
+      d.querySelector('summary').onclick = () => { if (!d.open) setTimeout(() => scrollUnderBar(d), 30); }; // opening: move it up, or it would open behind the Start button
+    });
     const save = () => pref.set({ count: S.pick.count, mode: S.pick.mode, shuffle: S.pick.shuffle, time: S.pick.time, qtime: S.pick.qtime, qcustom: S.pick.qcustom });
     view.querySelectorAll('[data-qt]').forEach(b => b.onclick = () => { const v = b.dataset.qt; if (v === 'c') { S.pick.qcustom = true; if (!(S.pick.qtime >= 10)) S.pick.qtime = 60; } else { S.pick.qcustom = false; S.pick.qtime = +v; } save(); renderSetup(); });
     const qtc = document.getElementById('qtc');
@@ -669,9 +711,6 @@
     const lead = q.type === 'any' ? 'Any of these is accepted' : q.answer.length > 1 ? 'The correct answers are' : 'The correct answer is';
     return `<div class="outcome ${it.ok ? 'ok' : 'no'}" aria-live="polite"><b class="ohead">${head}</b><p>${lead}: <b>${q.answer.map(oi => labelOf(q, it.order.indexOf(oi)) + '. ' + esc(q.options[oi])).join(' · ')}</b></p>${q.explain ? `<p>${esc(q.explain)}</p>` : ''}${q.note ? `<p class="note">${esc(q.note)} The answer shown here was corrected.</p>` : ''}${q.flag === 'added' ? '<p class="note">Added answer: the original source had no marked answer for this question.</p>' : ''}</div>`;
   }
-  /* where a question comes from, shown on every question so students see it at a glance (by quiz id; a quiz not listed shows nothing) */
-  const SOURCE = { 'des-examination-uhs': 'DES UHS', 'y2017': 'DES UHS', 'des-2020': 'DES UHS', 'usmle-2019': 'DES UHS', 'des-iu': 'DES IU' };
-  const srcTag = sid => SOURCE[sid] ? `<span class="srctag${SOURCE[sid] === 'DES IU' ? ' iu' : ''}">${SOURCE[sid]}</span>` : '';
   /* one question: the grey info box on the left, the light-blue box with the answers on the right */
   function queHtml(q, it, n, o) {
     const flagIn = `${FLAG}<span>${o.flagBtn ? (it.flag ? 'Remove flag' : 'Flag question') : 'Flagged'}</span>`;

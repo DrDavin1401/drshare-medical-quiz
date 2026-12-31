@@ -726,7 +726,7 @@
     const flagIn = `${FLAG}<span>${o.flagBtn ? (it.flag ? 'Remove flag' : 'Flag<span class="wq"> question</span>') : 'Flagged'}</span>`; // phones say just "Flag"
     const flag = o.flagBtn ? `<button class="qflag" id="flag" type="button" aria-pressed="${!!it.flag}">${flagIn}</button>` : it.flag ? `<span class="qflag" aria-pressed="true">${flagIn}</span>` : '';
     return `<div class="que" id="que-${n}"><aside class="qinfo"><h2 class="qno">Question <b>${n + 1}</b>${o.total ? `<small> of ${o.total.toLocaleString('en-US')}</small>` : ''}</h2><span class="qstate ${o.tone || ''}">${o.state}</span><span class="qmark${o.reveal ? '' : ' base'}">${o.mark}</span>${flag}<span class="qmeta">${q.code ? esc(q.code) + ' · ' : ''}${esc(topicOf(q))}${q.page ? ' · Ref p. ' + esc(q.page) : ''}</span></aside>
-      <div class="qbody"><div class="qbox">${srcTag(S.subj.subject.id)}<p class="stem">${esc(q.stem)}</p>
+      <div class="qbody"><div class="qbox">${o.cheer ? `<div class="wishrow">${srcTag(S.subj.subject.id)}<span class="cheer kh" lang="km">ខ្ញុំនឹងប្រឡងជាប់</span></div>` : srcTag(S.subj.subject.id)}<p class="stem">${esc(q.stem)}</p>
         ${q.img && q.img.length ? `<div class="figs">${q.img.map(s => `<button type="button" data-zoom="${esc(MQ.imgUrl(s))}" aria-label="Enlarge image"><img src="${esc(MQ.imgUrl(s))}" alt="Image for question ${n + 1}" loading="lazy"></button>`).join('')}</div>` : ''}
         ${q.khmer ? '<p><span class="badge warn">Translated from Khmer</span></p>' : ''}
         <p class="qprompt">${promptOf(q)}</p>${answersHtml(q, it, o.reveal)}${o.clear ? '<button class="clearchoice" id="clr" type="button">Clear my choice</button>' : ''}</div>${o.after || ''}</div></div>`;
@@ -782,7 +782,7 @@
     const foot = `<button class="linkbtn navfinish" id="finishx" type="button">Finish attempt …</button>
       <p class="muted navhint">Keys: ${LET.slice(0, q.options.length).toLowerCase().split('').join(' ')} · ← →</p>
       ${canNote() ? `<p class="muted navhint">Your place is saved on this device. ${exam ? 'If you leave, the clock waits and you continue from the Library.' : 'You can leave now and continue another day from the Library.'}</p>` : ''}`;
-    view.innerHTML = `${timebar}<div class="mq"><section class="mq-main" aria-label="Question">${queHtml(q, it, z.i, { state, tone: reveal ? (it.ok ? 'ok' : 'no') : '', mark: reveal ? `Mark ${it.ok ? '1.00' : '0.00'} out of 1.00` : 'Base mark 1.00', reveal, flagBtn: true, clear: exam && it.pick.length > 0, after, total })}</section>${navHtml(z, false, page, count, foot)}</div>`;
+    view.innerHTML = `${timebar}<div class="mq"><section class="mq-main" aria-label="Question">${queHtml(q, it, z.i, { state, tone: reveal ? (it.ok ? 'ok' : 'no') : '', mark: reveal ? `Mark ${it.ok ? '1.00' : '0.00'} out of 1.00` : 'Base mark 1.00', reveal, flagBtn: true, clear: exam && it.pick.length > 0, after, total, cheer: true })}</section>${navHtml(z, false, page, count, foot)}</div>`;
     view.querySelectorAll('.aopt').forEach(b => b.onclick = () => choose(+b.dataset.oi));
     wireNotes(view, S.subj.subject.id); wireZoom();
     on('prev', () => goTo(z.i - 1)); on('next', next); on('check', check);

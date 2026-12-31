@@ -368,6 +368,9 @@ button.qflag[aria-pressed="true"] { background: color-mix(in srgb, var(--q-flag)
 .qbody { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .qbox { background: var(--q-box); color: var(--q-ink); border-radius: 8px; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .qbox .stem { font-size: 17px; }
+/* where the question comes from: DES UHS (blue) or DES IU (purple), same in light and dark */
+.srctag { align-self: flex-start; display: inline-block; font-family: system-ui, "Segoe UI", sans-serif; font-weight: 800; font-size: 13px; letter-spacing: .04em; line-height: 1; padding: 6px 12px; border-radius: 999px; background: #0b4fb3; color: #fff; white-space: nowrap; }
+.srctag.iu { background: #7a2bb8; }
 .qprompt { font-size: 15px; margin-top: 2px; }
 .answers { display: flex; flex-direction: column; gap: 4px; }
 .aopt { display: grid; grid-template-columns: 22px auto minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; border: 1.5px solid transparent; background: transparent; color: var(--q-ink); border-radius: 8px; padding: 8px 10px; min-height: 46px; font-size: 16px; }

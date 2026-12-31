@@ -669,12 +669,15 @@
     const lead = q.type === 'any' ? 'Any of these is accepted' : q.answer.length > 1 ? 'The correct answers are' : 'The correct answer is';
     return `<div class="outcome ${it.ok ? 'ok' : 'no'}" aria-live="polite"><b class="ohead">${head}</b><p>${lead}: <b>${q.answer.map(oi => labelOf(q, it.order.indexOf(oi)) + '. ' + esc(q.options[oi])).join(' · ')}</b></p>${q.explain ? `<p>${esc(q.explain)}</p>` : ''}${q.note ? `<p class="note">${esc(q.note)} The answer shown here was corrected.</p>` : ''}${q.flag === 'added' ? '<p class="note">Added answer: the original source had no marked answer for this question.</p>' : ''}</div>`;
   }
+  /* where a question comes from, shown on every question so students see it at a glance (by quiz id; a quiz not listed shows nothing) */
+  const SOURCE = { 'des-examination-uhs': 'DES UHS', 'des-2020': 'DES UHS', 'usmle-2019': 'DES UHS', 'des-iu': 'DES IU' };
+  const srcTag = sid => SOURCE[sid] ? `<span class="srctag${SOURCE[sid] === 'DES IU' ? ' iu' : ''}">${SOURCE[sid]}</span>` : '';
   /* one question: the grey info box on the left, the light-blue box with the answers on the right */
   function queHtml(q, it, n, o) {
     const flagIn = `${FLAG}<span>${o.flagBtn ? (it.flag ? 'Remove flag' : 'Flag question') : 'Flagged'}</span>`;
     const flag = o.flagBtn ? `<button class="qflag" id="flag" type="button" aria-pressed="${!!it.flag}">${flagIn}</button>` : it.flag ? `<span class="qflag" aria-pressed="true">${flagIn}</span>` : '';
     return `<div class="que" id="que-${n}"><aside class="qinfo"><h2 class="qno">Question <b>${n + 1}</b></h2><span class="qstate ${o.tone || ''}">${o.state}</span><span>${o.mark}</span>${flag}<span class="qmeta">${q.code ? esc(q.code) + ' · ' : ''}${esc(topicOf(q))}${q.page ? ' · Ref p. ' + esc(q.page) : ''}</span></aside>
-      <div class="qbody"><div class="qbox"><p class="stem">${esc(q.stem)}</p>
+      <div class="qbody"><div class="qbox">${srcTag(S.subj.subject.id)}<p class="stem">${esc(q.stem)}</p>
         ${q.img && q.img.length ? `<div class="figs">${q.img.map(s => `<button type="button" data-zoom="${esc(MQ.imgUrl(s))}" aria-label="Enlarge image"><img src="${esc(MQ.imgUrl(s))}" alt="Image for question ${n + 1}" loading="lazy"></button>`).join('')}</div>` : ''}
         ${q.khmer ? '<p><span class="badge warn">Translated from Khmer</span></p>' : ''}
         <p class="qprompt">${promptOf(q)}</p>${answersHtml(q, it, o.reveal)}${o.clear ? '<button class="clearchoice" id="clr" type="button">Clear my choice</button>' : ''}</div>${o.after || ''}</div></div>`;
@@ -958,7 +961,7 @@
       <div class="actions"><span class="muted" id="ncount">${rows.length} shown</span><span style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn sm" id="ndl" type="button">Download my notes</button></span></div>
       ${Object.keys(bySubj).length ? `<div class="stack gap6"><span class="label">Practise only the questions with notes</span><div class="chips">${Object.entries(bySubj).filter(([sid]) => subjects.some(x => x.id === sid)).map(([sid, n]) => `<button class="chip" type="button" data-prac="${esc(sid)}">${esc(sname(sid))} <span class="mono">${n}</span></button>`).join('')}</div></div>` : ''}</section>
     <div class="nlist">${rows.map(r => `<article class="card nrow" data-k="${esc(r.k)}" data-hay="${esc((sname(r.sid) + ' ' + (r.p || '') + ' ' + (r.s || '') + ' ' + r.t).toLowerCase())}">
-      <div class="nmeta"><span class="tag">${esc(sname(r.sid))}</span><span class="muted kh">${esc(r.p || '')}</span><span class="muted">· ${esc(fmtDate(r.a))}</span></div>
+      <div class="nmeta">${srcTag(r.sid)}<span class="tag">${esc(sname(r.sid))}</span><span class="muted kh">${esc(r.p || '')}</span><span class="muted">· ${esc(fmtDate(r.a))}</span></div>
       <p class="nstem kh">${esc(r.s || '')}${(r.s || '').length >= 170 ? '…' : ''}</p>
       <div data-tip="${esc(r.k)}"></div>
       <div class="notebox"><label for="nn-${esc(r.k)}">My note</label><textarea id="nn-${esc(r.k)}" data-nkey="${esc(r.k)}" maxlength="2000" rows="3">${esc(r.t)}</textarea><span class="muted saved" aria-live="polite"></span></div>

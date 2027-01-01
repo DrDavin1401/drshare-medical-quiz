@@ -662,3 +662,36 @@ h2 > .ic.i-wheel { background: linear-gradient(135deg, #f59e0b, #d9480f); }
 /* a quiz with no picture: its icon beside the whole title */
 .subject:not(.hascover) .head h3 { display: flex; align-items: center; }
 @media (max-width: 640px) { body.app .xtab { padding: 11px 11px; } body.app .xtab b { font-size: 15.5px; } body.app .xtab b > .ic { margin-right: 5px; } body.app .xtab b > .ic svg { width: 16px; height: 16px; } } /* exam names stay on one line */
+
+/* phones: smaller clocks, banner and question box, so the question and answers show with less scrolling (also sideways) */
+@media (max-width: 640px), (max-height: 500px) {
+  body.app.quizzing .wrap, body.app.signedin.quizzing .wrap { padding-top: 8px; gap: 8px; }
+  body.app.quizzing .mq, body.app.quizzing .mq-main, body.app.quizzing .qbody { gap: 8px; }
+  body.app.quizzing .timebar { margin-bottom: 0; padding: 3px 10px 7px; font-size: 12px; }
+  body.app.quizzing .timebar .muted { font-size: 12px; }
+  body.app.quizzing .timebar .clock { padding: 0 8px; gap: 4px; line-height: 1.55; }
+  body.app.quizzing .timebar .clock b { font-size: 15px; }
+  body.app.quizzing .qbox { padding: 10px 12px 12px; gap: 8px; }
+  body.app.quizzing .qbox .stem { font-size: 16.5px; }
+  body.app.quizzing .qbox .stem:not(.kh) { line-height: 1.55; }
+  body.app.quizzing .qbox .srctag { font-size: 11.5px; padding: 5px 9px; }
+  body.app.quizzing .qbox .cheer.kh { font-size: 14px; line-height: 1.65; padding: 0 12px 1px; }
+  body.app.quizzing .qprompt { font-size: 13px; line-height: 1.4; }
+  body.app.quizzing .answers { gap: 6px; }
+  body.app.quizzing .aopt { min-height: 44px; padding: 5px 10px; line-height: 1.4; }
+  body.app.quizzing .aopt .al { width: 28px; height: 28px; }
+  body.app.quizzing .qbody > .qbtns { padding: 6px; }
+  body.app.quizzing .qbody > .qbtns .btn { min-height: 44px; }
+}
+@media (max-width: 640px) {
+  body.app.quizzing .que { gap: 6px; }
+  body.app.quizzing .qinfo { flex-wrap: nowrap; gap: 8px; padding: 2px 10px; }
+  body.app.quizzing .qno { white-space: nowrap; }
+  body.app.quizzing .qno b { font-size: 19px; }
+  body.app.quizzing .qinfo :is(.qmark, .qstate:not(.ok, .no)) { display: none; }
+  body.app.quizzing .qmeta { order: 1; flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.app.quizzing .qflag { order: 2; min-height: 34px; padding: 0 2px; }
+  /* the banner over the question is a thin ribbon with the Khmer title */
+  body.app.quizzing.poster .mq-main::before { aspect-ratio: 1200 / 96; background-position: center 25.8%; border-radius: 8px; }
+}
+@media (max-height: 500px) { body.app.quizzing.poster .mq-main::before { display: none; } }

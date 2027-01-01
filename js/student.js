@@ -8,23 +8,21 @@
   const STORE = !!window.MQ_STORE; // inside the Google Play app: nothing is sold or priced there
   const descText = s => STORE ? String(s.desc || '').replace(/[;,]?\s*Premium opens[^.]*\./i, '.') : s.desc;
   const tgLink = (msg) => { const l = (S.cfg.payment || {}).link || ''; return /t\.me\//.test(l) ? l.replace(/\?.*$/, '') + '?text=' + encodeURIComponent(msg) : ''; };
-  // The shop bot (payment.botUrl) sells accounts. "@name" typed as the host's link is turned into a real web address.
+  // Accounts are bought straight from the admin: the button opens the admin's own Telegram chat (payment.link) with a ready message.
+  // "@name" typed as that link is turned into a real web address.
   const tgAddr = v => { const l = String(v || '').trim(); return /^@\w{3,32}$/.test(l) ? 'https://t.me/' + l.slice(1) : l; };
-  const botUrl = () => { const l = String((S.cfg.payment || {}).botUrl || '').trim(); return /^https:\/\/t\.me\/\w{3,32}$/.test(l) ? l : ''; };
-  const botPrice = () => S.cfg.allPrice > 0 ? money(S.cfg.allPrice, S.cfg.currency) + per(S.cfg.allDays) : '';
-  const adminChat = () => { const l = tgAddr((S.cfg.payment || {}).link); return /^https:\/\/t\.me\/\w+$/.test(l) ? l : ''; }; // the admin's own Telegram chat (payment.link)
-  const botBox = () => `<div class="botbuy"><b>មិនទាន់មានគណនី? · No account yet?</b>
-    <a class="btn primary big" href="${esc(botUrl())}" target="_blank" rel="noopener">ទិញគណនី · Buy access</a>
-    <span class="hint">${botPrice() ? esc(botPrice()) + ' · ' : ''}In Telegram: press START, then “Buy access”.</span>${adminChat() ? `
-    <span class="orline">ឬ · or</span>
-    <a class="btn big" href="${esc(adminChat())}" target="_blank" rel="noopener">ផ្ញើសារ · Message admin</a>` : ''}</div>`;
-  const botAccess = locked => { // the "Get access" card when the bot sells the accounts
-    const host = tgAddr((S.cfg.payment || {}).link);
+  const adminChat = () => { const l = tgAddr((S.cfg.payment || {}).link); return /^https:\/\/t\.me\/\w+$/.test(l) ? l : ''; };
+  const buyPrice = () => S.cfg.allPrice > 0 ? money(S.cfg.allPrice, S.cfg.currency) + per(S.cfg.allDays) : '';
+  const buyLink = who => adminChat() ? adminChat() + '?text=' + encodeURIComponent('ខ្ញុំចង់ទិញគណនី Dr.Medical Quiz (I want to buy access)' + (who ? '\nUsername: ' + who : '')) : '';
+  const buyBox = () => `<div class="botbuy"><b>មិនទាន់មានគណនី? · No account yet?</b>
+    <a class="btn primary big" href="${esc(buyLink())}" target="_blank" rel="noopener">ទិញគណនី · Buy access</a>
+    <span class="hint">${buyPrice() ? esc(buyPrice()) + ' · ' : ''}Opens Telegram to the admin. Press Send there.</span></div>`;
+  const buyAccess = locked => { // the "Get access" card
+    const who = locked || S.me.user.end ? S.me.user.username : '';
     return `<div class="stack">
-      <p class="muted">${locked ? 'One payment unlocks everything Premium' + (botPrice() ? ': ' + esc(botPrice()) : '') + '. Buy it from our Telegram bot.' : S.me.user.end ? 'Your account works until ' + esc(fmtDate(S.me.user.end)) + '. To add another year, choose “Renew” in our Telegram bot.' : 'Your account is already open. A friend who needs an account can buy one from our Telegram bot.'}</p>
-      <div><a class="btn big${locked ? ' primary' : ''}" href="${esc(botUrl())}" target="_blank" rel="noopener">ទិញគណនី · Buy access in Telegram</a></div>
-      <p class="hint">In Telegram: press START, then “Buy access”. After payment, the bot sends a username and password.</p>
-      ${/^https:\/\/t\.me\/\w+$/.test(host) ? `<p><a class="btn" href="${esc(host)}" target="_blank" rel="noopener">Message the host on Telegram</a></p>` : ''}</div>`;
+      <p class="muted">${locked ? 'One payment unlocks everything Premium' + (buyPrice() ? ': ' + esc(buyPrice()) : '') + '. Buy it from the admin on Telegram.' : S.me.user.end ? 'Your account works until ' + esc(fmtDate(S.me.user.end)) + '. To add another year, message the admin on Telegram.' : 'Your account is already open. A friend who needs an account can buy one from the admin on Telegram.'}</p>
+      <div><a class="btn big${locked ? ' primary' : ''}" href="${esc(buyLink(S.me.user.role === 'guest' ? '' : who))}" target="_blank" rel="noopener">ផ្ញើសារ · Message the admin</a></div>
+      <p class="hint">After you pay, the admin sends you a username and password.</p></div>`;
   };
   // after sending a request: show a message (or payment code) to copy or send to the host
   function shareBox(el, title, intro, message) {
@@ -413,7 +411,7 @@
         <div class="field"><label for="p">Password</label><input id="p" type="password" autocomplete="current-password"></div>
         <p class="err" id="err" role="alert">${esc(msg || '')}</p><button class="btn primary big" id="go" type="submit">Sign in</button>${c.deviceUrl ? '<p class="hint">Signing in records this device and its approximate city. <a href="privacy.html">Privacy policy</a></p>' : ''}
         ${STORE ? '<p class="hint">Sign in with your Dr.Medical Quiz username and password. No account? Use “Try it free” below. <a href="privacy.html">Privacy policy</a></p>'
-          : botUrl() ? botBox() + '<p class="hint">Questions? Use “Request access” and the host will contact you.</p>'
+          : buyLink() ? buyBox() + '<p class="hint">Questions? Use “Request access” and the host will contact you.</p>'
           : `<p class="hint">No account yet? ${c.allowSignup ? 'Choose “Create account”, or use' : 'Use'} “Request access” and the host will contact you.</p>`}</form>`;
       document.getElementById('u').focus();
       document.getElementById('f').onsubmit = async e => {
@@ -1008,7 +1006,7 @@
     <section class="card narrow"><div class="row"><h2>Profile</h2>${user.role === 'guest' ? '' : '<button class="btn" id="signout2" type="button">Sign out</button>'}</div><dl class="pay"><dt>Name</dt><dd>${esc(user.name)}</dd><dt>Username</dt><dd>${esc(user.username)}</dd><dt>Role</dt><dd>${esc(user.role)}</dd></dl>
       ${accessRows ? `<div class="tablewrap"><table><thead><tr><th>Your access</th><th>Status</th></tr></thead><tbody>${accessRows}</tbody></table></div>` : ''}</section>
     <section class="card narrow" id="pay"><h2>Get access</h2>
-      ${botUrl() ? botAccess(locked.length) : locked.length || canAll ? `
+      ${buyLink() ? buyAccess(locked.length) : locked.length || canAll ? `
       <p class="muted">${canAll ? 'One payment unlocks everything Premium: every quiz and every study file. ' : '1. Choose what you want. '}${canAll ? '1.' : '2.'} Pay using the details below. ${canAll ? '2.' : '3.'} ${STATIC ? 'Create your payment code and send it to the host.' : 'Send your payment for approval.'} The host will unlock it${STATIC ? ' after checking your payment' : ''}.</p>
       <div class="stack gap6" id="items">${canAll ? `<label class="toggle"><input type="checkbox" value="all" data-price="${c.allPrice}" checked disabled> <b>Premium: all quizzes and files</b> <span class="muted">${money(c.allPrice, c.currency)}${per(c.allDays)}</span></label>` : ''}
         ${canAll ? '' : locked.map(s => `<label class="toggle"><input type="checkbox" value="${esc(s.id)}" data-price="${s.price}" ${pre === s.id ? 'checked' : ''}> ${esc(s.name)} <span class="muted">${esc(priceText(s))}</span></label>`).join('')}</div>

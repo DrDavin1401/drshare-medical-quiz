@@ -18,10 +18,12 @@
 <link rel="preload" href="fonts/KhAngThearaMSPlus.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
+<body class="app">
 <header class="topbar"><div class="topbar-in">
+  <a class="appback" href="#/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span class="sronly">Back to the Library: </span><span id="apptitle">Library</span></a>
   <a class="brand" href="#/"><span class="mark" id="mark"></span><span><b data-app-name>Dr.Medical Quiz</b></span></a>
   <nav class="topnav" id="nav" aria-label="Main"></nav>
+  <a class="avatar" id="avatar" href="#/account" aria-label="My account" hidden></a>
 </div></header>
 <div class="wrap" id="view"><section class="card"><p class="muted">Loading…</p></section></div>
 <dialog id="zoom"><div class="dlg" style="padding:8px;align-items:center"><img id="zoomImg" alt="" style="max-height:80vh;border-radius:8px"><button class="btn" id="zoomClose" type="button">Close</button></div></dialog>

@@ -508,3 +508,157 @@ table.rsum td { font-size: 15px; }
 /* Google Play version (?app=play): nothing to buy, no install tip, no computer video */
 .storeapp .howto, .storeapp .install, .storeapp #pay, .storeapp [data-unlock], .storeapp [data-wunlock], .storeapp [data-realunlock], .storeapp [data-funlock], .storeapp #xunlock { display: none !important; }
 .storeapp .signrow { grid-template-columns: minmax(0, 520px); justify-content: center; }
+
+/* =====================================================================================
+   App design (student pages only, <body class="app">): a menu with icons at the bottom on
+   phones and at the side on PC, app-like cards, and a full-screen quiz.
+   ===================================================================================== */
+body.app { --radius: 18px; --rail: 232px; --tabh: 66px; -webkit-tap-highlight-color: transparent; }
+body.app .card { border-color: color-mix(in srgb, var(--line) 70%, transparent); }
+body.app .btn { border-radius: 12px; min-height: 42px; }
+body.app a.btn { display: inline-flex; align-items: center; justify-content: center; }
+body.app .btn.sm { min-height: 34px; border-radius: 10px; }
+body.app .btn.big { min-height: 50px; border-radius: 14px; }
+body.app :is(.btn:not(:disabled), .xtab, .quick button, .jbtn):active { transform: scale(.97); }
+body.app .field input:not([type=checkbox]):not([type=radio]):not([type=color]), body.app .field select, body.app .inp { min-height: 46px; border-radius: 12px; }
+
+.topnav .ic, .quick .ic { display: grid; place-items: center; flex: none; }
+.ic svg, .appback svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.topnav .ic svg { width: 22px; height: 22px; }
+.appback { display: none; }
+.avatar { flex: none; width: 38px; height: 38px; margin-left: auto; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .16); border: 1.5px solid rgba(255, 255, 255, .38); color: #fff; font: 700 13.5px/1 var(--font-body); text-decoration: none; }
+.qmapbtn { display: none; }
+
+body.app .toast { pointer-events: none; } /* a passing message never blocks a button */
+
+/* home screen */
+body.app .apphome { gap: 8px; }
+.hstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; max-width: 520px; text-decoration: none; }
+.hstats span { display: flex; flex-direction: column; align-items: center; padding: 9px 6px; border-radius: 14px; background: rgba(255, 255, 255, .13); color: rgba(255, 255, 255, .82); font-size: 12px; line-height: 1.4; text-align: center; }
+.hstats:hover span { background: rgba(255, 255, 255, .19); }
+.hstats b { font-family: var(--font-display); font-size: 22px; line-height: 1.25; color: #fff; font-variant-numeric: tabular-nums; }
+.quick { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 10px; }
+.quick button { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; padding: 12px 4px 10px; border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); font-weight: 600; font-size: 12.5px; line-height: 1.3; text-align: center; }
+.quick .ic { width: 44px; height: 44px; border-radius: 14px; color: #fff; }
+.quick .ic svg { width: 24px; height: 24px; }
+.q-real .ic { background: linear-gradient(135deg, #2b7df0, #0c3a86); }
+.q-wheel .ic { background: linear-gradient(135deg, #f59e0b, #d9480f); }
+.q-notes .ic { background: linear-gradient(135deg, #14b8a6, #0f766e); }
+.q-howto .ic { background: linear-gradient(135deg, #a855f7, #6d28d9); }
+body.app .subject[data-card] { cursor: pointer; transition: transform .15s, box-shadow .15s; }
+body.app .subject[data-card]:hover { transform: translateY(-2px); box-shadow: 0 14px 32px rgba(15, 31, 58, .14); }
+body.app .appcard > button.btn { margin-top: auto; }
+
+/* titles at the top of other screens */
+body.app .hero > a.muted { align-self: flex-start; padding: 5px 13px; border-radius: 99px; background: rgba(255, 255, 255, .15); color: #fff; font-size: 13.5px; text-decoration: none; }
+body.app .hero.land { align-items: center; text-align: center; }
+body.app .hero.land p.sub { margin-left: auto; margin-right: auto; }
+.appicon { width: 76px; height: 76px; border-radius: 20px; box-shadow: 0 10px 24px rgba(0, 0, 0, .32); }
+
+/* a new screen slides in */
+body.app .wrap.enter > * { animation: appin .24s ease-out backwards; }
+@keyframes appin { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { body.app .wrap.enter > * { animation: none; } }
+
+@media (max-width: 640px) {
+  body.app .hero { padding: 18px; }
+  body.app h1 { font-size: 26px; }
+  body.app .grid { gap: 12px; }
+  body.app .jbtn { padding: 10px 6px; }
+  body.app .jbtn b { font-size: 17px; white-space: nowrap; }
+  /* quiz cards: a slim picture with the quiz title and year, then one line with the button */
+  body.app .subject { gap: 8px; }
+  body.app .subject .qcover { aspect-ratio: 1200 / 340; }
+  body.app .subject .qcover img { object-position: center 52%; }
+  body.app .appcard { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "cover cover" "head head" "stats go"; column-gap: 12px; align-items: center; }
+  body.app .appcard:not(.hascover) { grid-template-areas: "head head" "stats go"; }
+  body.app .appcard > .qcover { grid-area: cover; }
+  body.app .appcard > .head { grid-area: head; position: relative; }
+  body.app .appcard > .stack { grid-area: stats; min-width: 0; }
+  body.app .appcard > button.btn { grid-area: go; margin: 0; padding-inline: 18px; }
+  body.app .appcard > .row { grid-column: 1 / -1; }
+  body.app .appcard > p.muted { display: none; }
+  body.app .appcard .mono { font-size: 11.5px; line-height: 1.5; }
+  body.app .appcard.hascover > .head > .badge { position: absolute; right: -6px; bottom: calc(100% + 18px); box-shadow: 0 2px 8px rgba(0, 0, 0, .25); } /* in the corner of the picture */
+  body.app .appcard .okn { display: none; }
+}
+
+/* phones and small tablets: the menu is a bar at the bottom, like an app */
+@media (max-width: 899px) {
+  body.app.signedin .topbar-in { flex-wrap: nowrap; padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-bottom: 8px; }
+  body.app.signedin .topbar .topnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; width: auto; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: stretch; gap: 0; overflow: visible; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(8, 24, 60, .12); padding: 5px max(4px, env(safe-area-inset-right, 0px)) calc(5px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px)); }
+  body.app.signedin .topbar .topnav :is(a, button) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; min-height: 54px; padding: 2px 0; border-radius: 14px; background: transparent; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+  body.app.signedin .topbar .topnav .ic { width: 52px; height: 29px; border-radius: 99px; transition: background .15s; }
+  body.app.signedin .topbar .topnav .on { color: var(--accent); font-weight: 700; }
+  body.app.signedin .topbar .topnav .on .ic { background: var(--accent-soft); }
+  body.app.signedin .topbar .topnav button.out { display: none; }
+  body.app.signedin .wrap { padding-top: 16px; padding-bottom: calc(var(--tabh) + env(safe-area-inset-bottom, 0px) + 24px); }
+  body.app.signedin .toast { bottom: calc(var(--tabh) + env(safe-area-inset-bottom, 0px) + 12px); }
+  body.app.signedin .startrow { bottom: calc(var(--tabh) - 1px + env(safe-area-inset-bottom, 0px)); }
+  /* while typing, the menu gets out of the way of the keyboard */
+  body.app.signedin:has(textarea:focus, input:not([type="checkbox"]):not([type="radio"]):focus) .topbar .topnav { display: none; }
+
+  /* doing a quiz: full screen, a back arrow with the quiz's name on top, Previous and Next at the bottom */
+  body.app.signedin.quizzing .topbar .topnav, body.app.signedin.quizzing .topbar .brand, body.app.signedin.quizzing .avatar { display: none; }
+  body.app.signedin.quizzing .appback { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 40px; color: #fff; text-decoration: none; font-weight: 600; font-size: 15px; }
+  .appback svg { width: 24px; height: 24px; flex: none; }
+  .appback #apptitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.9; }
+  body.app.signedin.quizzing .topbar-in { padding-top: calc(3px + env(safe-area-inset-top, 0px)); padding-bottom: 3px; }
+  body.app.signedin.quizzing .wrap { padding-top: 10px; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+  body.app.signedin.quizzing .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  body.app.quizzing .qbody > .qbtns { position: sticky; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); z-index: 12; flex-wrap: nowrap; gap: 8px; margin: 0 -4px; padding: 8px; background: var(--surface); border: 1px solid var(--q-edge); border-radius: 18px; box-shadow: 0 -4px 22px rgba(6, 18, 44, .24); }
+  body.app.quizzing .qbody > .qbtns .btn { flex: 1 1 0; min-width: 0; min-height: 48px; padding-inline: 6px; white-space: nowrap; }
+  body.app.quizzing .qbody > .qbtns .qnext { flex: 1 1 0; display: flex; flex-wrap: nowrap; gap: 8px; min-width: 0; margin: 0; }
+  body.app.quizzing .qbtns .pg { display: none; }
+  body.app.quizzing .qbody > .qbtns .qmapbtn { display: block; flex: 0 0 auto; padding-inline: 12px; font-variant-numeric: tabular-nums; }
+}
+
+/* PC: the menu stands at the side */
+@media (min-width: 900px) {
+  body.app.signedin { padding-left: var(--rail); }
+  body.app.signedin .topbar { position: fixed; top: 0; bottom: 0; left: 0; width: var(--rail); z-index: 30; overflow-y: auto; }
+  body.app.signedin .topbar-in { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 22px; min-height: 100%; max-width: none; padding: 18px 12px; }
+  body.app.signedin .topbar .brand { flex: none; padding: 0 4px; }
+  body.app.signedin .topbar .topnav { flex: 1 0 auto; width: auto; margin: 0; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 4px; overflow: visible; }
+  body.app.signedin .topbar .topnav :is(a, button) { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; font-size: 15px; text-align: left; }
+  body.app.signedin .topbar .topnav .on { background: rgba(255, 255, 255, .18); box-shadow: inset 3px 0 0 #ffd36b; }
+  body.app.signedin .topbar .topnav #signout { margin-top: auto; }
+  body.app.signedin .avatar, body.app.signedin #signout2 { display: none; } /* the side menu has Account and Sign out */
+  body.app.signedin .timebar { top: 8px; }
+  .quick button { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px 16px; font-size: 14.5px; text-align: left; }
+  /* doing a quiz: the side menu folds to its icons */
+  body.app.signedin.quizzing { --rail: 76px; }
+  body.app.signedin.quizzing .topbar .brand b, body.app.signedin.quizzing .topbar .topnav .lb { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  body.app.signedin.quizzing .topbar .brand, body.app.signedin.quizzing .topbar .topnav :is(a, button) { justify-content: center; padding-left: 0; padding-right: 0; }
+}
+/* one narrow column (quiz settings, account, exam rules): in the middle, with its title the same width */
+body.app .wrap > .card.narrow { align-self: center; width: 100%; }
+body.app .wrap:has(> .card.narrow) > .hero { align-self: center; width: 100%; max-width: 780px; }
+@media (max-width: 899px) { body.app.quizzing:has(textarea:focus) .qbody > .qbtns { position: static; } } /* typing a note: the buttons do not cover it */
+@media (max-width: 899px) { html:has(> body.app.signedin) { scroll-padding-bottom: 84px; } } /* jumping to something never leaves it behind the bottom menu or the Previous / Next bar */
+@media print { body.app.signedin { padding-left: 0; } body.app.signedin .topbar { display: none; } }
+/* an icon for every tool: small beside a button or a setting, a coloured square beside a title */
+.ic svg { width: 18px; height: 18px; }
+:is(.btn, .tabs button, summary, summary b, .label, .field > label, label.toggle, .modeseg b, .xtab b, .jbtn b, .linkbtn, .clearchoice, .qnav h3) > .ic { display: inline-block; vertical-align: -4px; margin-right: 7px; line-height: 0; flex: none; }
+.modeseg button b .ic { margin-right: 6px; }
+.wheelhead h2 > .ic, h2 > .ic, .subject:not(.hascover) h3 > .ic, .ptile > .ic { display: inline-grid; place-items: center; width: 32px; height: 32px; margin-right: 10px; border-radius: 10px; vertical-align: middle; color: #fff; background: linear-gradient(135deg, #2b7df0, #0c3a86); flex: none; }
+h2 > .ic.i-wheel { background: linear-gradient(135deg, #f59e0b, #d9480f); }
+:is(h2, h3, .ptile) > .ic:is(.i-notes, .i-shield, .i-eye) { background: linear-gradient(135deg, #14b8a6, #0f766e); }
+:is(h2, h3, .ptile) > .ic:is(.i-target, .i-calendar, .i-layers) { background: linear-gradient(135deg, #22a565, #11663c); }
+:is(h2, h3, .ptile) > .ic:is(.i-key, .i-medal, .i-flame) { background: linear-gradient(135deg, #f0a81c, #b45309); }
+:is(h2, h3, .ptile) > .ic:is(.i-trash) { background: linear-gradient(135deg, #e5584d, #9f2a22); }
+:is(h2, h3, .ptile) > .ic:is(.i-file, .i-lock) { background: linear-gradient(135deg, #64748b, #334155); }
+.ptile { position: relative; }
+.ptile > .ic { position: absolute; top: 12px; right: 12px; margin: 0; }
+#next > .ic { order: 2; margin: 0 0 0 7px; }
+#next, #prev, #check { display: inline-flex; align-items: center; justify-content: center; }
+.qmapbtn { align-items: center; justify-content: center; }
+@media (max-width: 899px) {
+  body.app.quizzing .qbody > .qbtns .qmapbtn { display: inline-flex; }
+  body.app.quizzing .qbody > .qbtns .btn > .ic { margin: 0 5px 0 0; }
+  body.app.quizzing .qbody > .qbtns #next > .ic { margin: 0 0 0 5px; }
+}
+@media (max-width: 400px) { body.app.quizzing .qbody > .qbtns .btn:not(#tomap) > .ic { display: none; } }
+/* a quiz with no picture: its icon beside the whole title */
+.subject:not(.hascover) .head h3 { display: flex; align-items: center; }
+@media (max-width: 640px) { body.app .xtab { padding: 11px 11px; } body.app .xtab b { font-size: 15.5px; } body.app .xtab b > .ic { margin-right: 5px; } body.app .xtab b > .ic svg { width: 16px; height: 16px; } } /* exam names stay on one line */

@@ -89,18 +89,106 @@
   function quizScreen() {
     const c = S.subj.subject.cover;
     document.body.classList.add('quizzing');
+    document.getElementById('apptitle').textContent = S.subj.subject.name;
     document.body.classList.toggle('poster', !!c);
     if (c) document.body.style.setProperty('--poster', `url("${new URL(MQ.imgUrl(c), document.baseURI).href}")`); // full address: the style sheet lives in another folder
   }
+  /* the menu is drawn like an app's: a bar with icons at the bottom on phones, a side menu on PC (the style sheet decides) */
+  const ICON = {
+    home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/><path d="M10 21v-6h4v6"/>',
+    exams: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
+    progress: '<path d="M5 20v-8"/><path d="M12 20V4"/><path d="M19 20v-11"/><path d="M2 21h20"/>',
+    notes: '<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5"/><path d="M8.5 13h7M8.5 17h5"/>',
+    account: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4-6.5 8-6.5s7 2 8 6.5"/>',
+    out: '<path d="M14 4h5v16h-5"/><path d="M8 8l-4 4 4 4"/><path d="M4 12h11"/>',
+    in: '<path d="M10 4H5v16h5"/><path d="m15 8 4 4-4 4"/><path d="M19 12H8"/>',
+    real: '<circle cx="12" cy="14" r="8"/><path d="M12 10v4l2.5 2"/><path d="M9 2h6M12 2v4"/>',
+    wheel: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/>',
+    play: '<circle cx="12" cy="12" r="9"/><path d="m10 8.5 6 3.5-6 3.5z"/>',
+    resume: '<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/>',
+    star: '<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6-4.5-4.2 6.1-.8z"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9"/><path d="m15 8 3 3"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/>',
+    trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/>',
+    calendar: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+    book: '<path d="M12 6C10 4.500 7.500 4 4 4v14c3.500 0 6 .5 8 2 2-1.500 4.500-2 8-2V4c-3.500 0-6 .5-8 2z"/><path d="M12 6v14"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+    shield: '<path d="m12 3 8 3v6c0 4.500-3.500 7.500-8 9-4.500-1.500-8-4.500-8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    grid: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/>',
+    download: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
+    upload: '<path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/>',
+    shuffle: '<path d="M16 3h5v5M4 20 21 3M16 21h5v-5M15 15l6 6M4 4l5 5"/>',
+    layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+    sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+    hash: '<path d="M9 4 7 20M17 4l-2 16M4 9h17M3 15h17"/>',
+    cap: '<path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11.500V17c2 2 10 2 12 0v-5.500"/><path d="M22 9v6"/>',
+    left: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+    right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    check: '<path d="m4 12.500 5 5L20 6.500"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    flag: '<path d="M5 21V4h13l-3 4.500 3 4.500H5"/>',
+    flame: '<path d="M12 3c1 4 6 5.500 6 11a6 6 0 0 1-12 0c0-2.500 1.500-4 2.500-5 .5 1.500 1 2 2 2.500C10 8 11 5 12 3z"/>',
+    medal: '<circle cx="12" cy="15" r="6"/><path d="M8.500 10 5 3h5l2 5 2-5h5l-3.500 7"/>',
+    send: '<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 7 9-7"/>',
+    userplus: '<circle cx="10" cy="8" r="4"/><path d="M2 21c1-4.500 4-6.500 8-6.500 2 0 3.800.5 5 1.500"/><path d="M19 13v6M16 16h6"/>',
+    cart: '<path d="M3 4h2l2.500 11h11L21 7H6"/><circle cx="9" cy="19.500" r="1.500"/><circle cx="17" cy="19.500" r="1.500"/>',
+    chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>'
+  };
+  const ico = name => `<span class="ic i-${name}" aria-hidden="true"><svg viewBox="0 0 24 24">${ICON[name]}</svg></span>`;
+  const initials = n => { const w = String(n || '').trim().split(/\s+/).filter(x => x && !/^(dr|mr|mrs|ms|prof)\.?$/i.test(x)); return w.length ? (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase() : '?'; };
   function renderNav() {
     document.body.classList.remove('quizzing', 'poster');
+    document.body.classList.toggle('signedin', !!S.me);
+    const guest = !!S.me && S.me.user.role === 'guest', avatar = document.getElementById('avatar');
+    avatar.hidden = !S.me || guest; avatar.textContent = avatar.hidden ? '' : initials(S.me.user.name);
     if (!S.me) { nav.innerHTML = ''; return; }
     const h = location.hash;
-    if (S.me.user.role === 'guest') { nav.innerHTML = '<a href="#/" class="on">Library</a><button type="button" id="signout">Sign in</button>'; document.getElementById('signout').onclick = signOut; return; }
-    nav.innerHTML = `<a href="#/" class="${!h || h === '#/' || h.startsWith('#/s/') ? 'on' : ''}">Library</a><a href="#/exams" class="${h.startsWith('#/exams') ? 'on' : ''}">Exams</a><a href="#/progress"class="${h === '#/progress' ? 'on' : ''}">Progress</a><a href="#/notes" class="${h === '#/notes' ? 'on' : ''}">Notes</a><a href="#/account" class="${h === '#/account' ? 'on' : ''}">Account</a>` +
-      (S.me.user.role === 'admin' ? '<a href="/admin.html">Admin</a>' : '') + '<button type="button" id="signout">Sign out</button>';
+    const tab = (href, on, icon, label) => `<a href="${href}"${on ? ' class="on" aria-current="page"' : ''}>${ico(icon)}<span class="lb">${label}</span></a>`;
+    const out = (icon, label, cls) => `<button type="button" id="signout"${cls ? ` class="${cls}"` : ''}>${ico(icon)}<span class="lb">${label}</span></button>`;
+    nav.innerHTML = guest ? tab('#/', true, 'home', 'Library') + out('in', 'Sign in')
+      : tab('#/', !h || h === '#/' || h.startsWith('#/s/'), 'home', 'Library') + tab('#/exams', h.startsWith('#/exams'), 'exams', 'Exams') + tab('#/progress', h === '#/progress', 'progress', 'Progress') +
+        tab('#/notes', h === '#/notes', 'notes', 'Notes') + tab('#/account', h === '#/account', 'account', 'Account') + (S.me.user.role === 'admin' ? tab('/admin.html', false, 'account', 'Admin') : '') + out('out', 'Sign out', 'out'); // on phones “Sign out” is on the Account page
     document.getElementById('signout').onclick = signOut;
   }
+  /* every tool has its own icon: one table of places, filled in after each screen is drawn */
+  const ICONS_AT = [
+    ['[data-tab="in"], [data-realsign], [data-wsign], [data-fsignin], [data-signin]', 'in'], ['[data-tab="new"]', 'userplus'], ['[data-tab="req"]', 'mail'],
+    ['.botbuy a.primary', 'cart'], ['.botbuy a:not(.primary)', 'chat'], ['#psend', 'send'], ['#shcp', 'copy'],
+    ['[data-try], [data-resume], #rcont, [data-real], #start, #rstart, .appcard [data-open]', 'play'], ['#rdisc, #del, [data-ndel]', 'trash'],
+    ['.realcard .label, [data-wexam], [data-tm], #xfull, [data-mode="exam"] b', 'real'], ['[data-myspec]', 'star'], ['[data-realunlock], [data-wunlock], [data-funlock], [data-unlock], #xunlock', 'key'],
+    ['.wheelhead h2', 'wheel'], ['[data-wagain], .resume > .label, #retry, #xcont', 'resume'],
+    ['[data-wprac], [data-tp], [data-pt], #xall, [data-mode="practice"] b, .subject:not(.hascover) .head h3, .prow [data-open]', 'book'],
+    ['[data-fopen]', 'eye'], ['[data-fdl], #ndl, #nbk', 'download'], ['#nrs', 'upload'], ['label[for="nsearch"]', 'search'], ['.btn[data-go], #ngo', 'home'],
+    ['.setupcard > .stack:nth-of-type(1) > .label', 'hash'], ['.setupcard > .stack:nth-of-type(2) > .label', 'cap'], ['[data-fold="topics"] > summary b', 'layers'], ['[data-fold="more"] > summary b', 'sliders'], ['#shuf + *, [data-fold="more"] .toggle', 'shuffle'],
+    ['.rules > .label', 'list'], ['#rback, #keep, #prev', 'left'], ['#check, #submit, #toSetup, #finishr', 'check'], ['#finishx', 'flag'], ['#clr', 'x'], ['#tomap, .qnav h3', 'grid'],
+    ['#again', 'shuffle'], ['.bytopic summary', 'progress'], ['.xtitle h2', 'book'], ['.result > .label', 'medal'], ['#signout2', 'out'], ['.jbtn b', 'cap']
+  ];
+  const ICONS_BY_TEXT = [ // [where, { the words there: icon }]
+    ['h2', { 'Recent practice': 'clock', 'Study files': 'file', 'Profile': 'account', 'Get access': 'key', 'Change password': 'lock', 'What your host can see': 'eye', 'Delete my account': 'trash', 'Last 14 days': 'calendar', 'My quizzes': 'book', 'Topics to improve': 'target', 'Recent sessions': 'clock', 'Topics in this exam set': 'list', 'Keep your notes forever': 'shield', 'Review': 'eye', 'Summary of attempt': 'list', 'No notes yet': 'notes', 'No results yet': 'progress' }],
+    ['.hero > .label', { 'Library': 'home', 'Exams': 'exams', 'My progress': 'progress', 'My notes': 'notes', 'Medical exam practice': 'cap' }],
+    ['[data-fold="more"] .label', { 'Total exam time': 'clock', 'Time for each question': 'real', 'Draw from': 'search' }],
+    ['#go', { 'Sign in': 'in', 'Create account': 'userplus', 'Send request': 'send' }],
+    ['#allT', { 'Select all': 'check', 'Clear all': 'x' }]
+  ];
+  function addIcons() {
+    const put = (el, name) => { if (!el.querySelector(':scope > .ic')) el.insertAdjacentHTML('afterbegin', ico(name)); };
+    for (const [where, name] of ICONS_AT) view.querySelectorAll(where).forEach(el => put(el, name));
+    for (const [where, words] of ICONS_BY_TEXT) view.querySelectorAll(where).forEach(el => { const name = words[el.textContent.trim()]; if (name) put(el, name); });
+    view.querySelectorAll('[data-ic]').forEach(el => put(el, el.dataset.ic));
+    view.querySelectorAll('.xtab b').forEach(el => put(el, el.textContent.trim() === 'All mixed' ? 'shuffle' : 'book'));
+    view.querySelectorAll('.ptile').forEach(el => put(el, { 'Questions practised': 'book', 'Accuracy': 'target', 'Day streak': 'flame', 'Exams passed': 'medal', 'Questions': 'list', 'Topics': 'layers', 'Mixed set': 'shuffle', 'Practised': 'book' }[(el.querySelector('span:not(.ic)') || {}).textContent] || 'progress'));
+  }
+  new MutationObserver(changes => { if (changes.some(c => !/^q?clock$/.test(c.target.id))) addIcons(); }).observe(view, { childList: true, subtree: true }); // the ticking clocks are not a new screen
+  const barH = () => { const t = document.querySelector('.topbar'); return t && getComputedStyle(t).position === 'sticky' ? t.offsetHeight : 0; }; // a side menu takes no height
+  const setBar = () => document.documentElement.style.setProperty('--tb', barH() + 'px'); // where the pinned time bar sits
+  addEventListener('resize', setBar);
   function signOut() {
     if (MQ.staticLogout) MQ.staticLogout();
     MQ.clearToken(); S.me = null; S.subj = null; S.quiz = null; location.hash = '#/'; renderNav(); renderLanding();
@@ -277,8 +365,7 @@
     return `<nav class="jump" aria-label="Choose your exam">${found.map(([key, tag]) => { const n = list.filter(s => groupOf(s) === key).length; return `<button type="button" class="jbtn ${key}" data-jump="g-${key}"><b>${tag}</b><span>${n} quiz${n === 1 ? '' : 'zes'}</span></button>`; }).join('')}</nav>`;
   }
   const scrollUnderBar = el => { // bring an element to the top of the screen, just below the top bar
-    const bar = document.querySelector('.topbar'), off = bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0;
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - off - 10, behavior: 'smooth' });
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - barH() - 10, behavior: 'smooth' });
   };
   const wireJumps = () => view.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { const t = document.getElementById(b.dataset.jump); if (t) scrollUnderBar(t); });
 
@@ -305,7 +392,7 @@
     const c = S.cfg, tabs = STORE ? [['in', 'Sign in']] : [['in', 'Sign in'], ...(c.allowSignup ? [['new', 'Create account']] : []), ['req', 'Request access']];
     if (!tabs.some(t => t[0] === S.tab)) S.tab = 'in';
     view.innerHTML = `
-    <section class="hero"><span class="label">Medical exam practice</span>${c.heroTitle ? `<h1 class="kh" lang="km">${esc(c.heroTitle)}</h1>` : `<h1 class="sronly">${esc(c.appName)}</h1>`}
+    <section class="hero land"><img class="appicon" src="icons/icon-192.png" alt=""><span class="label">Medical exam practice</span>${c.heroTitle ? `<h1 class="kh" lang="km">${esc(c.heroTitle)}</h1>` : `<h1 class="sronly">${esc(c.appName)}</h1>`}
       <p class="sub">${esc(c.tagline)}</p>
       ${c.welcome ? `<p class="sub wish">${esc(c.welcome)}</p>` : ''}</section>
     <div class="signrow">
@@ -378,27 +465,38 @@
   /* ---------- library ---------- */
   function renderLibrary() {
     renderNav();
-    const { user, subjects, progress, log } = S.me;
+    const { user, subjects, progress, log } = S.me, guest = user.role === 'guest';
+    const st = guest ? null : myStats(), real = realBanner();
+    const quick = [real ? ['real', 'real', 'Real exam'] : null, ['wheel', 'wheel', 'Spin wheel'], guest ? null : ['notes', 'notes', 'My notes'], STORE ? null : ['howto', 'play', 'How to use']].filter(Boolean);
     view.innerHTML = `
-    <section class="hero"><span class="label">Library</span><h1>Hello, ${esc(firstName(user.name))}</h1><p class="sub${S.cfg.welcome ? ' wish' : ''}">${esc(S.cfg.welcome || S.cfg.tagline)}</p></section>
-    ${jumpBar(subjects)}
+    <section class="hero apphome"><span class="label">Library</span><h1>Hello, ${esc(firstName(user.name))}</h1><p class="sub${S.cfg.welcome ? ' wish' : ''}">${esc(S.cfg.welcome || S.cfg.tagline)}</p>
+      ${st ? `<a class="hstats" href="#/progress" aria-label="My progress: ${st.seen} questions practised"><span><b>${num(st.seen)}</b>practised</span><span><b>${st.acc === null ? '–' : st.acc + '%'}</b>accuracy</span><span><b>${st.streak}</b>day streak</span></a>` : ''}</section>
+    <div class="quick" style="--n:${quick.length}" role="group" aria-label="Quick actions">${quick.map(([k, icon, label]) => `<button type="button" data-q="${k}" class="q-${k}">${ico(icon)}<span>${label}</span></button>`).join('')}</div>
     ${resumeCards()}
+    ${jumpBar(subjects)}
     ${subjects.length ? quizGroups(subjects, s => {
       const p = progress[s.id] || { seen: 0, correct: 0, missed: 0 }, pct = s.qcount ? Math.round(100 * p.seen / s.qcount) : 0, note = accessNote(s);
-      return `<div class="card subject${s.cover ? ' hascover' : ''}">${quizCover(s)}<div class="head"><h3>${esc(s.name)}</h3>${s.access ? `<span class="badge ${s.free ? 'good' : ''}">${esc(note || 'Open')}</span>` : '<span class="badge warn">Locked</span>'}</div>
+      return `<div class="card subject appcard${s.cover ? ' hascover' : ''}"${s.access && s.qcount ? ` data-card="${esc(s.id)}"` : ''}>${quizCover(s)}<div class="head"><h3>${esc(s.name)}</h3>${s.access ? `<span class="badge ${s.free ? 'good' : ''}">${esc(note || 'Open')}</span>` : '<span class="badge warn">Locked</span>'}</div>
         <p class="muted">${esc(descText(s))}</p>
-        <div class="stack gap6"><div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div><p class="mono muted">${s.qcount} questions · ${p.seen} seen · ${p.correct} correct${p.missed ? ' · ' + p.missed + ' to review' : ''}</p></div>
+        <div class="stack gap6"><div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div><p class="mono muted">${num(s.qcount)} questions · ${p.seen} seen<span class="okn"> · ${p.correct} correct</span>${p.missed ? ' · ' + p.missed + ' to review' : ''}</p></div>
         ${s.access ? `<button class="btn primary" data-open="${esc(s.id)}" type="button" ${s.qcount ? '' : 'disabled'}>${s.qcount ? 'Practice' : 'No questions yet'}</button>`
           : (user.role === 'guest' ? `<div class="row"><span class="muted">${esc(priceText(s))}</span><button class="btn primary" data-signin type="button">Sign in to unlock</button></div>`
             : `<div class="row"><span class="muted">${esc(priceText(s))}</span><button class="btn primary" data-unlock="${esc(s.id)}" type="button">Get access</button></div>`)}</div>`;
     }, user.role === 'guest') : '<section class="card"><p class="muted">No quizzes are published yet. Please check back soon.</p></section>'}
-    ${realBanner()}
+    ${real}
     ${wheelSection()}
     ${howto(false)}
     ${fileSection(S.me.files, 'library')}
     ${log.length ? `<section class="card"><h2>Recent practice</h2><div class="tablewrap"><table><thead><tr><th>When</th><th>Subject</th><th>Mode</th><th class="num">Score</th></tr></thead><tbody>${log.slice(0, 6).map(l => {
       const sub = subjects.find(s => s.id === l.sid); return `<tr><td>${esc(MQ.fmtDateTime(l.t))}</td><td>${esc(sub ? sub.name : l.sid)}</td><td>${esc(l.mode)}</td><td class="num">${l.ok} / ${l.total}</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}`;
     mountTip(); wireFiles(); wireWheel(); wireReal(); wireJumps();
+    view.querySelectorAll('[data-card]').forEach(c => c.onclick = e => { if (!e.target.closest('button, a')) location.hash = '#/s/' + c.dataset.card; }); // the whole card opens the quiz
+    view.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { // quick actions
+      const k = b.dataset.q; if (k === 'notes') { location.hash = '#/notes'; return; }
+      const el = view.querySelector(k === 'real' ? '.realcard' : k === 'wheel' ? 'details.wheelcard' : '.howto'); if (!el) return;
+      const fold = k === 'wheel' ? el : el.querySelector('details'); if (fold) fold.open = true;
+      setTimeout(() => scrollUnderBar(el), 30);
+    });
     view.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { location.hash = '#/s/' + b.dataset.open; });
     view.querySelectorAll('[data-resume]').forEach(b => b.onclick = () => { S.resumeNow = b.dataset.resume; location.hash = '#/s/' + b.dataset.resume; });
     view.querySelectorAll('[data-unlock]').forEach(b => b.onclick = () => { S.unlock = b.dataset.unlock; location.hash = '#/account'; });
@@ -621,7 +719,7 @@
           <span class="muted" style="font-size:13.5px" id="qtnote">${qtNote()}</span></div>
         <div class="stack"><span class="label">Draw from</span><div class="seg" role="group"><button type="button" data-source="all" aria-pressed="${S.pick.source === 'all'}">All</button><button type="button" data-source="new" aria-pressed="${S.pick.source === 'new'}" ${fresh ? '' : 'disabled'}>Not seen yet (${fresh})</button><button type="button" data-source="missed" aria-pressed="${S.pick.source === 'missed'}" ${missed ? '' : 'disabled'}>Missed before (${missed})</button>${withNotes >= 0 ? `<button type="button" data-source="notes" aria-pressed="${S.pick.source === 'notes'}" ${withNotes ? '' : 'disabled'}>With my notes (${withNotes})</button>` : ''}${withTips ? `<button type="button" data-source="tips" aria-pressed="${S.pick.source === 'tips'}">With a memory tip (${withTips})</button>` : ''}</div></div>
         <label class="toggle"><input type="checkbox" id="shuf" ${S.pick.shuffle ? 'checked' : ''}> Shuffle the answer order</label>`)}
-      <div class="startrow"><button class="btn primary big startbig" id="start" type="button" ${P.length ? '' : 'disabled'}>▶ Start quiz</button>
+      <div class="startrow"><button class="btn primary big startbig" id="start" type="button" ${P.length ? '' : 'disabled'}>Start quiz</button>
         <span class="muted">${P.length ? `${n} random question${n === 1 ? '' : 's'} from a pool of ${P.length}` : 'No questions match these settings'}</span></div>
     </section>`;
     view.querySelectorAll('[data-fold]').forEach(d => {
@@ -766,18 +864,18 @@
       ? `<span class="tgrp"><span class="muted">${z.qms ? 'Exam' : 'Time left'}</span><span class="clock" role="timer" aria-label="Time left for the whole exam"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${clockText(z.endsAt - Date.now())}</b></span></span>`
       : `<span class="tgrp"><span class="muted">Time used</span><span class="clock watch" role="timer" aria-label="Time used"><span aria-hidden="true">⏱</span> <b id="clock" class="mono">${clockText(Math.floor((Date.now() - z.startedAt) / 1000) * 1000)}</b></span></span>`;
     const timebar = `<div class="timebar wide${z.qms ? ' exam' : ''}" id="timebar">${qgrp}${tgrp}<span class="qtrack" role="progressbar" aria-label="Questions answered" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${answered}"><i style="width:${total ? 100 * answered / total : 0}%"></i></span></div>`;
-    const tb = () => { const t = document.querySelector('.topbar'); if (t) document.documentElement.style.setProperty('--tb', t.offsetHeight + 'px'); }; // where the pinned time bar sits
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     if (exam && z.confirming) {
       view.innerHTML = timebar + summaryHtml(z, unanswered, flagged);
       on('keep', () => { z.confirming = false; renderQuiz(); window.scrollTo({ top: 0 }); }); on('submit', () => finish(false));
       view.querySelectorAll('[data-go]').forEach(b => b.onclick = () => goTo(+b.dataset.go));
-      tb(); saveResume(); return;
+      setBar(); saveResume(); return;
     }
     const state = reveal ? (it.ok ? 'Correct' : it.pick.length ? 'Incorrect' : 'Time is up') : it.pick.length ? (exam ? 'Answer saved' : 'Not yet checked') : 'Not yet answered';
     const after = `${reveal ? outcomeHtml(q, it) + mnemBox(q) + noteBox(S.subj.subject.id, q) : ''}
-      <div class="qbtns"><button class="btn" id="prev" type="button" ${z.i ? '' : 'disabled'}>Previous page</button>
-      <span class="qnext">${!exam && !it.done && multi ? `<button class="btn primary" id="check" type="button" ${it.pick.length ? '' : 'disabled'}>Check answer</button>` : ''}<button class="btn ${!exam && !it.done ? '' : 'primary'}" id="next" type="button">${last ? 'Finish attempt …' : 'Next page'}</button></span></div>`;
+      <div class="qbtns"><button class="btn" id="prev" type="button" ${z.i ? '' : 'disabled'}>Previous<span class="pg"> page</span></button>
+      <button class="btn qmapbtn" id="tomap" type="button" aria-label="Question map, question ${z.i + 1} of ${total}">${z.i + 1}/${total}</button>
+      <span class="qnext">${!exam && !it.done && multi ? `<button class="btn primary" id="check" type="button" ${it.pick.length ? '' : 'disabled'}>Check<span class="pg"> answer</span></button>` : ''}<button class="btn ${!exam && !it.done ? '' : 'primary'}" id="next" data-ic="${last ? 'flag' : 'right'}" type="button">${last ? 'Finish<span class="pg"> attempt …</span>' : 'Next<span class="pg"> page</span>'}</button></span></div>`;
     const page = z.navPg ?? Math.floor(z.i / NAVPAGE);
     const count = exam ? `${answered} / ${total} answered${flagged ? ' · ' + flagged + ' flagged' : ''}` : `${right} / ${answered} correct · ${total} question${total === 1 ? '' : 's'}${flagged ? ' · ' + flagged + ' flagged' : ''}`;
     const foot = `<button class="linkbtn navfinish" id="finishx" type="button">Finish attempt …</button>
@@ -791,7 +889,8 @@
     on('finishx', () => { if (exam) { z.confirming = true; renderQuiz(); window.scrollTo({ top: 0 }); } else finish(true); });
     view.querySelectorAll('[data-go]').forEach(b => b.onclick = () => goTo(+b.dataset.go));
     view.querySelectorAll('[data-navpg]').forEach(b => b.onclick = () => { z.navPg = +b.dataset.navpg; renderQuiz(); });
-    tb(); saveResume();
+    on('tomap', () => { const map = view.querySelector('.qnav'); if (map) scrollUnderBar(map); });
+    setBar(); saveResume();
   }
   function goTo(n) {
     const z = S.quiz; if (!z || n < 0 || n >= z.items.length) return;
@@ -906,7 +1005,7 @@
     const accessRows = subjects.filter(s => s.access).map(s => `<tr><td>${esc(s.name)}</td><td>${esc(accessNote(s) || 'Open')}</td></tr>`).join('');
     view.innerHTML = `
     <section class="hero"><a href="#/" class="muted">← Library</a><h1>My account</h1></section>
-    <section class="card narrow"><h2>Profile</h2><dl class="pay"><dt>Name</dt><dd>${esc(user.name)}</dd><dt>Username</dt><dd>${esc(user.username)}</dd><dt>Role</dt><dd>${esc(user.role)}</dd></dl>
+    <section class="card narrow"><div class="row"><h2>Profile</h2>${user.role === 'guest' ? '' : '<button class="btn" id="signout2" type="button">Sign out</button>'}</div><dl class="pay"><dt>Name</dt><dd>${esc(user.name)}</dd><dt>Username</dt><dd>${esc(user.username)}</dd><dt>Role</dt><dd>${esc(user.role)}</dd></dl>
       ${accessRows ? `<div class="tablewrap"><table><thead><tr><th>Your access</th><th>Status</th></tr></thead><tbody>${accessRows}</tbody></table></div>` : ''}</section>
     <section class="card narrow" id="pay"><h2>Get access</h2>
       ${botUrl() ? botAccess(locked.length) : locked.length || canAll ? `
@@ -925,6 +1024,7 @@
     ${user.role !== 'guest' && S.cfg.deviceUrl ? '<section class="card narrow"><h2>What your host can see</h2><p class="muted">Your host can see which quizzes you finish and your scores, and which devices use your account with their approximate city. Your notes stay private on your device.</p></section>' : ''}
     ${user.role === 'admin' ? '' : '<section class="card narrow"><h2>Delete my account</h2><p class="muted">This removes your account and your progress. It cannot be undone.</p><div><button class="btn danger" id="del" type="button">Delete my account</button></div></section>'}`;
     if (STORE) view.insertAdjacentHTML('beforeend', '<p class="hint" style="text-align:center"><a href="privacy.html">Privacy policy</a></p>');
+    const so = document.getElementById('signout2'); if (so) so.onclick = signOut;
     if (STATIC) { for (const id of ['cf', 'del']) { const el = document.getElementById(id); if (el) el.closest('section').remove(); } }
     const items = document.getElementById('items');
     if (items) {
@@ -954,15 +1054,19 @@
   /* ---------- my progress: numbers, 14-day chart, quizzes, topics to improve, recent sessions ---------- */
   const dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const tone = v => (v >= 70 ? 'good' : v >= 50 ? 'mid' : 'low');
+  const perDayOf = log => { const m = {}; for (const l of log) { const k = dayKey(new Date(l.t)); m[k] = (m[k] || 0) + l.total; } return m; };
+  const streakOf = perDay => { const cur = new Date(); if (!perDay[dayKey(cur)]) cur.setDate(cur.getDate() - 1); let n = 0; while (perDay[dayKey(cur)]) { n++; cur.setDate(cur.getDate() - 1); } return n; };
+  function myStats() { // the three numbers on the home screen, the same as on the Progress page
+    const log = (S.me.dash || {}).log || S.me.log || [], answered = log.reduce((a, l) => a + l.total, 0), ok = log.reduce((a, l) => a + l.ok, 0);
+    return { seen: Object.values(S.me.progress || {}).reduce((a, p) => a + p.seen, 0), acc: answered ? Math.round(100 * ok / answered) : null, streak: streakOf(perDayOf(log)) };
+  }
   function renderProgress() {
     renderNav();
     const { subjects, progress } = S.me, d = S.me.dash || { log: S.me.log || [], topics: {} }, log = d.log || [], pass = S.cfg.passMark || 50;
     const sum = (a, f) => a.reduce((s, x) => s + f(x), 0), name = id => { const s = subjects.find(x => x.id === id); return s ? s.name : id; };
     let seen = 0, right = 0, review = 0; for (const p of Object.values(progress || {})) { seen += p.seen; right += p.correct; review += p.missed; }
     const answered = sum(log, l => l.total), acc = answered ? Math.round(100 * sum(log, l => l.ok) / answered) : null;
-    const perDay = {}; for (const l of log) { const k = dayKey(new Date(l.t)); perDay[k] = (perDay[k] || 0) + l.total; }
-    const today = new Date(), cur = new Date(today); if (!perDay[dayKey(cur)]) cur.setDate(cur.getDate() - 1);
-    let streak = 0; while (perDay[dayKey(cur)]) { streak++; cur.setDate(cur.getDate() - 1); }
+    const perDay = perDayOf(log), today = new Date(), streak = streakOf(perDay);
     const days = []; for (let i = 13; i >= 0; i--) { const x = new Date(today); x.setDate(x.getDate() - i); days.push({ x, n: perDay[dayKey(x)] || 0 }); }
     const top = Math.max(5, ...days.map(z => z.n));
     const exams = log.filter(l => l.mode === 'exam'), passed = exams.filter(l => (l.exam ? l.exam.pass : l.total && 100 * l.ok / l.total >= pass)).length;
@@ -1072,8 +1176,9 @@
   function route() {
     if (!S.cfg) return;
     if (!S.me) return renderLanding();
-    if (S.screen === 'quiz') saveResume(); // leaving a quiz in progress keeps its place
+    if (S.screen === 'quiz') { saveResume(); if (canNote() && S.quiz && !S.quiz.finished) toast('Your place is saved.'); } // leaving a quiz in progress keeps its place
     keepStorage();
+    view.classList.add('enter'); clearTimeout(S.enterT); S.enterT = setTimeout(() => view.classList.remove('enter'), 320); // a new screen slides in
     const h = location.hash.replace(/^#\/?/, ''); S.screen = null; S.quiz = null;
     if (h === 'account') return renderAccount();
     if ((h === 'exams' || h.startsWith('exams/')) && S.me.user.role !== 'guest') { renderExams(h.slice(6)); return window.scrollTo({ top: 0 }); }
@@ -1085,7 +1190,7 @@
   addEventListener('hashchange', route);
   addEventListener('hashchange', () => { if (!location.hash.startsWith('#/s/')) watchDevice(20000); }); // opening a quiz checks by itself
   (async function boot() {
-    try { S.cfg = await api('/config'); MQ.applyConfig(S.cfg); }
+    try { S.cfg = await api('/config'); MQ.applyConfig(S.cfg); document.querySelector('meta[name=theme-color]').content = '#0a2150'; } // the phone's status bar matches the app's top bar
     catch (e) { view.innerHTML = '<section class="card"><p>The app could not load. Check your internet connection and reload.</p></section>'; return; }
     if (MQ.getToken()) {
       try { S.me = await api('/me'); MQ.store.set('mq_me', JSON.stringify(S.me)); flushPending(); }
